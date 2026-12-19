@@ -58,7 +58,7 @@ class _LoginScreenState extends State<LoginScreen> {
       // Cek role dan status akun di tabel profiles
       final profile = await client
           .from('profiles')
-          .select('account_status, is_buyer, is_admin')
+          .select('account_status, is_buyer, is_superadmin')
           .eq('id', user.id)
           .maybeSingle();
 
@@ -67,7 +67,7 @@ class _LoginScreenState extends State<LoginScreen> {
         showMessage('Profil akun tidak ditemukan.');
         return;
       }
-      if (profile['is_admin'] == true) {
+      if (profile['is_superadmin'] == true) {
         // Admin punya login khusus (lihat dokumen alur, bagian B)
         await client.auth.signOut();
         showMessage('Akun admin harus masuk lewat halaman Login Admin.');

@@ -162,7 +162,7 @@ class AdminUsersRepository {
       final streamed = await _client
           .send(request)
           .timeout(const Duration(seconds: 15));
-      return http.Response.fromStream(streamed);
+      return await http.Response.fromStream(streamed);
     } on TimeoutException {
       throw const AdminUsersApiException('Permintaan melewati batas waktu.');
     } on http.ClientException {
