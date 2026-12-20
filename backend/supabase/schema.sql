@@ -25,6 +25,30 @@ create table if not exists public.orders (
     created_at timestamptz not null default now()
 );
 
+create table if not exists public.seller_applications (
+    id uuid primary key default gen_random_uuid(),
+    user_id uuid not null references public.profiles (id) on delete cascade,
+    business_name text not null,
+    business_category text not null,
+    address text not null,
+    phone text not null default '',
+    description text not null default '',
+    photo_url text,
+    document_urls text[],
+    status text not null default 'PENDING',
+    review_notes text,
+    reviewed_by_ai boolean,
+    reviewed_by uuid,
+    reviewed_at timestamptz,
+    business_id uuid,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now()
+);
+
+grant usage on schema public to service_role;
+grant select, update, delete on table public.profiles to service_role;
+grant select, delete on table public.seller_applications to service_role;
+
 create or replace function public.handle_new_auth_user()
 returns trigger
 language plpgsql
@@ -84,6 +108,7 @@ $$;
 alter table public.profiles enable row level security;
 alter table public.products enable row level security;
 alter table public.orders enable row level security;
+alter table public.seller_applications enable row level security;
 
 grant usage on schema public to authenticated;
 grant select on public.profiles to authenticated;
@@ -91,6 +116,7 @@ grant select, insert, update on public.products to authenticated;
 grant usage, select on sequence public.products_id_seq to authenticated;
 grant select, insert on public.orders to authenticated;
 grant usage, select on sequence public.orders_id_seq to authenticated;
+grant select, insert on table public.seller_applications to authenticated;
 grant execute on function public.is_superadmin() to authenticated;
 grant execute on function public.is_seller() to authenticated;
 
@@ -142,3 +168,21 @@ drop policy if exists "Users insert own orders"
 create policy "Users insert own orders"
     on public.orders for insert to authenticated
     with check (buyer_id = (select auth.uid()));
+
+drop policy if exists "Users read own seller applications"
+    on public.seller_applications;
+create policy "Users read own seller applications"
+    on public.seller_applications for select to authenticated
+    using (
+        user_id = (select auth.uid())
+        or (select public.is_superadmin())
+    );
+
+drop policy if exists "Users insert own pending seller applications"
+    on public.seller_applications;
+create policy "Users insert own pending seller applications"
+    on public.seller_applications for insert to authenticated
+    with check (
+        user_id = (select auth.uid())
+        and status = 'PENDING'
+    );

@@ -1,5 +1,10 @@
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from app.core.supabase_auth import (
+    SupabaseAuthError,
+    verify_superadmin_access_token,
+)
 from app.core.security import UserRole
 from app.db.supabase import SupabaseAPIError, supabase_request
 from app.schemas.user_schema import (
@@ -11,6 +16,20 @@ from app.schemas.user_schema import (
 
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+bearer_scheme = HTTPBearer()
+
+
+@router.get("/admin/verify")
+def verify_admin_session(
+    credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
+) -> dict[str, str]:
+    try:
+        return verify_superadmin_access_token(credentials.credentials)
+    except SupabaseAuthError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=exc.detail,
+        ) from exc
 
 
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)

@@ -1,22 +1,689 @@
-from fastapi import APIRouter, Depends
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+from typing import Literal
+from uuid import UUID
 
-from app.api.deps import require_roles
-from app.core.security import UserRole
-from app.db.supabase import supabase_request
-from app.models.user import User
-from app.schemas.user_schema import UserResponse
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import Response
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
+from app.core.supabase_auth import (
+    SupabaseAuthError,
+    verify_superadmin_access_token,
+)
+from app.db.supabase import (
+    SupabaseAPIError,
+    supabase_count,
+    supabase_service_count,
+    supabase_service_page,
+    supabase_service_request,
+)
+from app.schemas.admin_schema import (
+    AdminSellerApplicationsBulkDelete,
+    AdminSellerApplicationReview,
+    AdminUserUpdate,
+    AdminUsersBulkDelete,
+)
+from app.services.admin_user_exports import (
+    build_users_csv,
+    build_users_docx,
+    build_users_pdf,
+)
 
 
 router = APIRouter(prefix="/admin", tags=["superadmin"])
+bearer_scheme = HTTPBearer()
 
 
-@router.get("/users", response_model=list[UserResponse])
-def list_users(
-    current_user: User = Depends(require_roles(UserRole.SUPERADMIN)),
+def _verified_admin(
+    credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
+) -> dict[str, str]:
+    try:
+        identity = verify_superadmin_access_token(credentials.credentials)
+    except SupabaseAuthError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=exc.detail,
+        ) from exc
+    return {**identity, "access_token": credentials.credentials}
+
+
+def _service_request(method: str, resource: str, **kwargs: object):
+    try:
+        return supabase_service_request(method, resource, **kwargs)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+def _service_count(resource: str, **kwargs: object) -> int:
+    try:
+        return supabase_service_count(resource, **kwargs)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+def _service_page(
+    resource: str,
+    *,
+    params: dict[str, str],
+    offset: int,
+    limit: int,
+) -> tuple[object, int]:
+    try:
+        return supabase_service_page(
+            resource,
+            params=params,
+            offset=offset,
+            limit=limit,
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+def _profile_request_with_optional_avatar(
+    method: str,
+    *,
+    params: dict[str, str],
+    payload: dict[str, object] | None = None,
+    prefer: str | None = None,
 ):
-    return supabase_request(
+    try:
+        return _service_request(
+            method,
+            "rest/v1/profiles",
+            params=params,
+            payload=payload,
+            prefer=prefer,
+        )
+    except SupabaseAPIError as exc:
+        if (
+            exc.code not in {"42703", "PGRST204"}
+            or "avatar_url" not in str(exc).lower()
+        ):
+            raise
+        compatible_params = dict(params)
+        compatible_params["select"] = compatible_params["select"].replace(
+            "avatar_url,",
+            "",
+        )
+        return _service_request(
+            method,
+            "rest/v1/profiles",
+            params=compatible_params,
+            payload=payload,
+            prefer=prefer,
+        )
+
+
+def _profile_page_with_optional_avatar(
+    *,
+    params: dict[str, str],
+    offset: int,
+    limit: int,
+) -> tuple[object, int]:
+    try:
+        return _service_page(
+            "rest/v1/profiles",
+            params=params,
+            offset=offset,
+            limit=limit,
+        )
+    except SupabaseAPIError as exc:
+        if (
+            exc.code not in {"42703", "PGRST204"}
+            or "avatar_url" not in str(exc).lower()
+        ):
+            raise
+        compatible_params = dict(params)
+        compatible_params["select"] = compatible_params["select"].replace(
+            "avatar_url,",
+            "",
+        )
+        return _service_page(
+            "rest/v1/profiles",
+            params=compatible_params,
+            offset=offset,
+            limit=limit,
+        )
+
+
+def _user_filters(
+    role: str,
+    search: str | None,
+    created_after: datetime | None = None,
+) -> dict[str, str]:
+    filters = {"is_superadmin": "eq.false"}
+    role_filter = "(is_buyer.eq.true,is_seller.eq.true)"
+
+    if role == "buyer":
+        filters["is_buyer"] = "eq.true"
+    elif role == "seller":
+        filters["is_seller"] = "eq.true"
+    else:
+        filters["or"] = role_filter
+
+    search_term = ""
+    if search is not None:
+        search_term = "".join(
+            character
+            for character in search.strip()
+            if character not in "%*(),\\"
+        )
+    if search_term:
+        search_filter = (
+            f"(full_name.ilike.*{search_term}*,email.ilike.*{search_term}*)"
+        )
+        if role == "all":
+            filters.pop("or", None)
+            filters["and"] = (
+                f"(or{role_filter},or{search_filter})"
+            )
+        else:
+            filters["or"] = search_filter
+    if created_after is not None:
+        if created_after.tzinfo is None:
+            created_after = created_after.replace(tzinfo=timezone.utc)
+        filters["created_at"] = f"gte.{created_after.isoformat()}"
+    return filters
+
+
+@router.get("/dashboard")
+def dashboard_summary(
+    current_admin: dict[str, str] = Depends(_verified_admin),
+) -> dict[str, object]:
+    access_token = current_admin["access_token"]
+
+    def count(table: str, **filters: str) -> int:
+        return supabase_count(
+            f"rest/v1/{table}",
+            access_token=access_token,
+            params={"select": "id", **filters},
+        )
+
+    today = datetime.now(timezone.utc).date().isoformat()
+    count_queries = {
+        "users_total": ("profiles", {}),
+        "buyers_total": ("profiles", {"is_buyer": "eq.true"}),
+        "sellers_total": ("profiles", {"is_seller": "eq.true"}),
+        "products_total": ("products", {}),
+        "orders_total": ("orders", {}),
+        "orders_today": (
+            "orders",
+            {"created_at": f"gte.{today}T00:00:00Z"},
+        ),
+        "orders_pending": ("orders", {"status": "eq.pending"}),
+        "orders_completed": ("orders", {"status": "eq.completed"}),
+        "orders_cancelled": ("orders", {"status": "eq.cancelled"}),
+    }
+    with ThreadPoolExecutor(max_workers=len(count_queries)) as executor:
+        futures = {
+            metric: executor.submit(count, table, **filters)
+            for metric, (table, filters) in count_queries.items()
+        }
+        metrics = {metric: future.result() for metric, future in futures.items()}
+
+    return {
+        "metrics": metrics,
+        "trend": [],
+        "system": {
+            "api": "healthy",
+            "supabase_auth": "healthy",
+            "database": {"status": "healthy", "engine": "postgresql"},
+            "ollama": "not_configured",
+        },
+        "unavailable": [
+            "product_moderation_status",
+            "payments",
+            "complaints",
+            "ai_agents",
+            "ai_approvals",
+            "audit_logs",
+        ],
+    }
+
+
+@router.get("/users")
+def list_users(
+    role: Literal["all", "buyer", "seller"] = Query(default="all"),
+    search: str | None = Query(default=None, max_length=100),
+    created_after: datetime | None = Query(default=None),
+    limit: int = Query(default=15, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    current_admin: dict[str, str] = Depends(_verified_admin),
+) -> dict[str, object]:
+    _ = current_admin
+    filters = _user_filters(role, search, created_after)
+    users, total = _profile_page_with_optional_avatar(
+        params={
+            "select": (
+                "id,full_name,email,phone,avatar_url,account_status,"
+                "is_buyer,is_seller,created_at"
+            ),
+            **filters,
+            "order": "created_at.desc",
+        },
+        offset=offset,
+        limit=limit,
+    )
+    if not isinstance(users, list):
+        raise HTTPException(
+            status_code=502,
+            detail="Supabase mengembalikan format daftar pengguna yang tidak valid.",
+        )
+    return {
+        "items": users,
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+    }
+
+
+@router.get("/seller-applications")
+def list_seller_applications(
+    limit: int = Query(default=15, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    current_admin: dict[str, str] = Depends(_verified_admin),
+) -> dict[str, object]:
+    _ = current_admin
+    applications, total = _service_page(
+        "rest/v1/seller_applications",
+        params={
+            "select": "*",
+            "order": "id.desc",
+        },
+        offset=offset,
+        limit=limit,
+    )
+    if not isinstance(applications, list):
+        raise HTTPException(
+            status_code=502,
+            detail=(
+                "Supabase mengembalikan format daftar pengajuan seller "
+                "yang tidak valid."
+            ),
+        )
+    if not all(isinstance(application, dict) for application in applications):
+        raise HTTPException(
+            status_code=502,
+            detail="Data pengajuan seller dari Supabase tidak valid.",
+        )
+
+    user_ids: set[str] = set()
+    for application in applications:
+        user_id = application.get("user_id")
+        if not isinstance(user_id, str):
+            raise HTTPException(
+                status_code=502,
+                detail="ID pemohon pada pengajuan seller tidak valid.",
+            )
+        try:
+            user_ids.add(str(UUID(user_id)))
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=502,
+                detail="ID pemohon pada pengajuan seller tidak valid.",
+            ) from exc
+
+    names_by_user_id: dict[str, str] = {}
+    if user_ids:
+        profiles = _service_request(
+            "GET",
+            "rest/v1/profiles",
+            params={
+                "select": "id,full_name,email",
+                "id": f"in.({','.join(sorted(user_ids))})",
+            },
+        )
+        if not isinstance(profiles, list) or not all(
+            isinstance(profile, dict) for profile in profiles
+        ):
+            raise HTTPException(
+                status_code=502,
+                detail="Data profil pemohon dari Supabase tidak valid.",
+            )
+        for profile in profiles:
+            profile_id = profile.get("id")
+            full_name = profile.get("full_name")
+            email = profile.get("email")
+            if not isinstance(profile_id, str):
+                continue
+            display_name = full_name if isinstance(full_name, str) else ""
+            if not display_name.strip() and isinstance(email, str):
+                display_name = email
+            if display_name.strip():
+                names_by_user_id[profile_id] = display_name.strip()
+
+    for application in applications:
+        application["applicant_name"] = names_by_user_id.get(
+            str(UUID(application["user_id"])),
+            "Nama tidak tersedia",
+        )
+
+    return {
+        "items": applications,
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+    }
+
+
+@router.post("/seller-applications/{application_id}/review")
+def review_seller_application(
+    application_id: UUID,
+    payload: AdminSellerApplicationReview,
+    current_admin: dict[str, str] = Depends(_verified_admin),
+) -> dict[str, object]:
+    try:
+        result = _service_request(
+            "POST",
+            "rest/v1/rpc/review_seller_application",
+            payload={
+                "p_application_id": str(application_id),
+                "p_decision": payload.decision,
+                "p_reviewed_by": current_admin["user_id"],
+            },
+        )
+    except SupabaseAPIError as exc:
+        message = str(exc).lower()
+        if "seller application not found" in message:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Pengajuan seller tidak ditemukan.",
+            ) from exc
+        if "seller application is not pending" in message:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Pengajuan ini sudah pernah diproses.",
+            ) from exc
+        raise
+
+    if not isinstance(result, dict):
+        raise HTTPException(
+            status_code=502,
+            detail="Respons review pengajuan seller dari Supabase tidak valid.",
+        )
+    return result
+
+
+@router.delete("/seller-applications/{application_id}")
+def delete_seller_application(
+    application_id: UUID,
+    current_admin: dict[str, str] = Depends(_verified_admin),
+) -> dict[str, str]:
+    _ = current_admin
+    deleted = _service_request(
+        "DELETE",
+        "rest/v1/seller_applications",
+        params={"id": f"eq.{application_id}", "select": "id"},
+        prefer="return=representation",
+    )
+    if not isinstance(deleted, list) or not deleted:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Pengajuan seller tidak ditemukan.",
+        )
+    if not isinstance(deleted[0], dict) or deleted[0].get("id") != str(
+        application_id
+    ):
+        raise HTTPException(
+            status_code=502,
+            detail="Respons penghapusan pengajuan seller tidak valid.",
+        )
+    return {"deleted_id": str(application_id)}
+
+
+@router.post("/seller-applications/bulk-delete")
+def bulk_delete_seller_applications(
+    payload: AdminSellerApplicationsBulkDelete,
+    current_admin: dict[str, str] = Depends(_verified_admin),
+) -> dict[str, object]:
+    _ = current_admin
+    application_ids = [str(application_id) for application_id in payload.application_ids]
+    deleted = _service_request(
+        "DELETE",
+        "rest/v1/seller_applications",
+        params={
+            "id": f"in.({','.join(application_ids)})",
+            "select": "id",
+        },
+        prefer="return=representation",
+    )
+    if not isinstance(deleted, list) or not all(
+        isinstance(application, dict)
+        and isinstance(application.get("id"), str)
+        for application in deleted
+    ):
+        raise HTTPException(
+            status_code=502,
+            detail="Respons penghapusan massal pengajuan seller tidak valid.",
+        )
+
+    deleted_ids = [application["id"] for application in deleted]
+    if not deleted_ids:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Pengajuan yang dipilih tidak ditemukan.",
+        )
+    missing_ids = sorted(set(application_ids) - set(deleted_ids))
+    if missing_ids:
+        raise HTTPException(
+            status_code=status.HTTP_207_MULTI_STATUS,
+            detail={
+                "message": (
+                    f"{len(deleted_ids)} pengajuan berhasil dihapus. "
+                    "Sebagian pengajuan tidak ditemukan; muat ulang daftar."
+                ),
+                "deleted_ids": deleted_ids,
+                "missing_ids": missing_ids,
+            },
+        )
+    return {"deleted_ids": deleted_ids}
+
+
+@router.get("/users/export")
+def export_users(
+    role: Literal["all", "buyer", "seller"] = Query(default="all"),
+    search: str | None = Query(default=None, max_length=100),
+    created_after: datetime | None = Query(default=None),
+    file_format: Literal["pdf", "docx", "csv"] = Query(alias="format"),
+    current_admin: dict[str, str] = Depends(_verified_admin),
+) -> Response:
+    _ = current_admin
+    filters = _user_filters(role, search, created_after)
+    total = _service_count(
+        "rest/v1/profiles",
+        params={"select": "id", **filters},
+    )
+    users: list[dict[str, object]] = []
+    for offset in range(0, total, 1000):
+        batch = _service_request(
+            "GET",
+            "rest/v1/profiles",
+            params={
+                "select": (
+                    "id,full_name,email,phone,account_status,"
+                    "is_buyer,is_seller,created_at"
+                ),
+                **filters,
+                "order": "created_at.desc",
+                "limit": "1000",
+                "offset": str(offset),
+            },
+        )
+        if not isinstance(batch, list) or not all(
+            isinstance(user, dict) for user in batch
+        ):
+            raise HTTPException(
+                status_code=502,
+                detail="Data pengguna untuk ekspor tidak valid.",
+            )
+        if not batch:
+            raise HTTPException(
+                status_code=409,
+                detail="Data berubah saat ekspor. Silakan coba kembali.",
+            )
+        users.extend(batch)
+    if len(users) != total:
+        raise HTTPException(
+            status_code=409,
+            detail="Data berubah saat ekspor. Silakan coba kembali.",
+        )
+
+    exporters = {
+        "csv": (build_users_csv, "text/csv; charset=utf-8"),
+        "docx": (
+            build_users_docx,
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        ),
+        "pdf": (build_users_pdf, "application/pdf"),
+    }
+    build_file, media_type = exporters[file_format]
+    content = build_file(users)
+    filename = (
+        f"daftar-pengguna-{datetime.now(timezone.utc).strftime('%Y%m%d')}."
+        f"{file_format}"
+    )
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+def _managed_profile_exists(user_id: UUID) -> None:
+    profiles = _service_request(
         "GET",
         "rest/v1/profiles",
-        access_token=current_user.access_token,
-        params={"select": "id,name,email,role", "order": "created_at.desc"},
+        params={
+            "select": "id,is_buyer,is_seller,is_superadmin",
+            "id": f"eq.{user_id}",
+        },
     )
+    if not isinstance(profiles, list) or not profiles:
+        raise HTTPException(status_code=404, detail="Akun tidak ditemukan.")
+    profile = profiles[0]
+    if (
+        profile.get("is_superadmin") is not False
+        or not profile.get("is_buyer") and not profile.get("is_seller")
+    ):
+        raise HTTPException(
+            status_code=404,
+            detail="Akun Buyer/Seller tidak ditemukan.",
+        )
+
+
+@router.patch("/users/{user_id}")
+def update_user(
+    user_id: UUID,
+    payload: AdminUserUpdate,
+    current_admin: dict[str, str] = Depends(_verified_admin),
+) -> dict[str, object]:
+    _ = current_admin
+    _managed_profile_exists(user_id)
+    updates = payload.model_dump(exclude_unset=True)
+    requested_role = updates.pop("role", None)
+    if requested_role is not None:
+        updates["is_buyer"] = requested_role == "buyer"
+        updates["is_seller"] = requested_role == "seller"
+    users = _profile_request_with_optional_avatar(
+        "PATCH",
+        params={
+            "select": (
+                "id,full_name,email,phone,avatar_url,account_status,"
+                "is_buyer,is_seller,created_at"
+            ),
+            "id": f"eq.{user_id}",
+            "is_superadmin": "eq.false",
+            "or": "(is_buyer.eq.true,is_seller.eq.true)",
+        },
+        payload=updates,
+        prefer="return=representation",
+    )
+    if not isinstance(users, list) or not users:
+        raise HTTPException(
+            status_code=404,
+            detail="Akun Buyer/Seller tidak ditemukan.",
+        )
+    return users[0]
+
+
+def _delete_auth_and_profile(user_id: UUID) -> None:
+    try:
+        _service_request("DELETE", f"auth/v1/admin/users/{user_id}")
+    except SupabaseAPIError as exc:
+        if exc.status_code != 404:
+            raise
+
+    _service_request(
+        "DELETE",
+        "rest/v1/profiles",
+        params={
+            "id": f"eq.{user_id}",
+            "is_superadmin": "eq.false",
+            "or": "(is_buyer.eq.true,is_seller.eq.true)",
+        },
+    )
+
+
+@router.delete("/users/{user_id}")
+def delete_user(
+    user_id: UUID,
+    current_admin: dict[str, str] = Depends(_verified_admin),
+) -> dict[str, str]:
+    _ = current_admin
+    _managed_profile_exists(user_id)
+    _delete_auth_and_profile(user_id)
+    return {"deleted_id": str(user_id)}
+
+
+@router.post("/users/bulk-delete")
+def bulk_delete_users(
+    payload: AdminUsersBulkDelete,
+    current_admin: dict[str, str] = Depends(_verified_admin),
+) -> dict[str, object]:
+    _ = current_admin
+    user_ids = payload.user_ids
+    id_filter = f"in.({','.join(str(user_id) for user_id in user_ids)})"
+    profiles = _service_request(
+        "GET",
+        "rest/v1/profiles",
+        params={
+            "select": "id,is_buyer,is_seller,is_superadmin",
+            "id": id_filter,
+        },
+    )
+    if not isinstance(profiles, list) or len(profiles) != len(user_ids):
+        raise HTTPException(
+            status_code=404,
+            detail="Sebagian akun yang dipilih tidak ditemukan.",
+        )
+    if any(
+        profile.get("is_superadmin") is not False
+        or not profile.get("is_buyer") and not profile.get("is_seller")
+        for profile in profiles
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Hanya akun Buyer/Seller yang dapat dihapus.",
+        )
+
+    deleted_ids: list[str] = []
+    for user_id in user_ids:
+        try:
+            _delete_auth_and_profile(user_id)
+        except SupabaseAPIError as exc:
+            if not deleted_ids:
+                raise
+            raise HTTPException(
+                status_code=status.HTTP_207_MULTI_STATUS,
+                detail={
+                    "message": (
+                        f"{len(deleted_ids)} akun berhasil dihapus sebelum "
+                        "proses terhenti. Muat ulang daftar."
+                    ),
+                    "deleted_ids": deleted_ids,
+                    "failed_id": str(user_id),
+                },
+            ) from exc
+        deleted_ids.append(str(user_id))
+    return {"deleted_ids": deleted_ids}
