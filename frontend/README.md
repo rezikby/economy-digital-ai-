@@ -67,6 +67,10 @@ For help getting started with Flutter development, view the
 samples, guidance on mobile development, and a full API reference.
 # digital-economy-AI-agents
 
+
+untuk run front
+# flutter run -d chrome --web-port 5173
+
 untuk run backend
 # source venv/bin/activate
 # uvicorn app.main:app --reload

@@ -1,15 +1,61 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
-import '../components/superadmin_module_placeholder.dart';
+import '../controllers/seller_applications_controller.dart';
+import '../repositories/seller_applications_repository.dart';
 
-class SuperAdminSellerApplicationsScreen extends StatelessWidget {
-  const SuperAdminSellerApplicationsScreen({super.key});
+part '../views/superadmin_seller_applications_view.dart';
+
+const _sellerApplicationsPrimary = Color(0xFF003399);
+const _sellerApplicationsText = Color(0xFF172033);
+const _sellerApplicationsSecondary = Color(0xFF64748B);
+const _sellerApplicationsSurface = Color(0xFFF2F6FF);
+
+class SuperAdminSellerApplicationsScreen extends StatefulWidget {
+  const SuperAdminSellerApplicationsScreen({
+    super.key,
+    required this.backendApiUrl,
+    required this.accessTokenProvider,
+    this.repository,
+  });
+
+  final String backendApiUrl;
+  final String? Function() accessTokenProvider;
+  final SellerApplicationsRepository? repository;
 
   @override
-  Widget build(BuildContext context) {
-    return const SuperAdminModulePlaceholder(
-      title: 'Pengajuan Seller',
-      icon: Icons.storefront_outlined,
-    );
+  State<SuperAdminSellerApplicationsScreen> createState() =>
+      _SuperAdminSellerApplicationsScreenState();
+}
+
+class _SuperAdminSellerApplicationsScreenState
+    extends State<SuperAdminSellerApplicationsScreen> {
+  late final SellerApplicationsController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = SellerApplicationsController(
+      repository:
+          widget.repository ??
+          SellerApplicationsRepository(
+            backendApiUrl: widget.backendApiUrl,
+            accessTokenProvider: widget.accessTokenProvider,
+          ),
+    )..initialize();
   }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _controller,
+    builder: (context, _) =>
+        _SuperAdminSellerApplicationsView(controller: _controller),
+  );
 }

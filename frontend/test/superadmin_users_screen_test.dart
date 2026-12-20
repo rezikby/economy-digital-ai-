@@ -60,24 +60,22 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.byType(DataTable), findsOneWidget);
     expect(find.text('Buyer Sample'), findsOneWidget);
     expect(find.text('Seller Sample'), findsOneWidget);
     expect(find.text('Buyer'), findsWidgets);
     expect(find.text('BS'), findsOneWidget);
-    expect(find.text('Last 7 days'), findsOneWidget);
+    expect(find.text('7 hari'), findsNothing);
+    expect(repository.requestedCreatedAfter.last, isNull);
 
-    await tester.tap(find.byTooltip('Unduh daftar pengguna'));
+    await tester.tap(find.byTooltip('Ekspor data'));
     await tester.pumpAndSettle();
-    expect(find.text('Unduh PDF'), findsOneWidget);
-    expect(find.text('Unduh DOCX'), findsOneWidget);
-    expect(find.text('Unduh CSV'), findsOneWidget);
+    expect(find.text('PDF'), findsOneWidget);
+    expect(find.text('DOCX'), findsOneWidget);
+    expect(find.text('CSV'), findsOneWidget);
     await tester.tapAt(const Offset(1500, 1000));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Filters'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byType(MenuItemButton).last);
+    await tester.tap(find.text('Seller').first);
     await tester.pumpAndSettle();
 
     expect(repository.requestedRoles, ['all', 'seller']);
@@ -108,14 +106,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repository.requestedLimits, [15]);
-    expect(find.text('Jumlah users: 31'), findsOneWidget);
-    final tableBottom = tester.getRect(find.byType(DataTable)).bottom;
-    final paginationGap = tester.getRect(
-      find.byKey(const ValueKey('users-table-pagination-gap')),
-    );
-    expect(paginationGap.top, closeTo(tableBottom, 0.1));
-    expect(paginationGap.height, 10);
-    await tester.tap(find.byTooltip('Halaman berikutnya'));
+    expect(find.text('31'), findsOneWidget);
+    expect(find.text('Menampilkan 1–2 dari 31'), findsOneWidget);
+    await tester.tap(find.text('Berikutnya'));
     await tester.pumpAndSettle();
 
     expect(repository.requestedOffsets, [0, 15]);
@@ -147,6 +140,46 @@ void main() {
     expect(find.text('BS'), findsWidgets);
   });
 
+  testWidgets('changes a seller role to buyer from the edit form', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(1600, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repository = _FakeAdminUsersRepository();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SuperAdminUsersScreen(
+            backendApiUrl: 'http://localhost:8000',
+            accessTokenProvider: () => 'admin-token',
+            repository: repository,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Edit akun').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButtonFormField<String>).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Buyer').last);
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Produk dan pesanan yang ada tidak dihapus.'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Simpan'));
+    await tester.pumpAndSettle();
+
+    expect(repository.updatedUserIds, ['seller-id']);
+    expect(repository.updatedRoles, ['buyer']);
+  });
+
   testWidgets('searches and deletes only selected page users', (
     WidgetTester tester,
   ) async {
@@ -172,19 +205,13 @@ void main() {
       find.byWidgetPredicate(
         (widget) =>
             widget is TextField &&
-            widget.decoration?.labelText == 'Cari nama atau email',
+            widget.decoration?.hintText == 'Cari nama atau email...',
       ),
       'buyer@',
     );
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
     expect(repository.requestedSearches.last, 'buyer@');
-    expect(repository.requestedCreatedAfter.last, isNotNull);
-
-    await tester.tap(find.byType(DropdownButton<String>));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('All time').last);
-    await tester.pumpAndSettle();
     expect(repository.requestedCreatedAfter.last, isNull);
 
     await tester.tap(find.byTooltip('Pilih semua akun pada halaman ini'));
@@ -213,6 +240,8 @@ class _FakeAdminUsersRepository extends AdminUsersRepository {
   final requestedLimits = <int>[];
   final requestedOffsets = <int>[];
   final deletedIds = <String>[];
+  final updatedUserIds = <String>[];
+  final updatedRoles = <String>[];
   int fetchCalls = 0;
   int? totalOverride;
 
@@ -242,6 +271,17 @@ class _FakeAdminUsersRepository extends AdminUsersRepository {
   @override
   Future<void> delete(String userId) async {
     deletedIds.add(userId);
+  }
+
+  @override
+  Future<void> update({
+    required String userId,
+    required String fullName,
+    required String? phone,
+    required String role,
+  }) async {
+    updatedUserIds.add(userId);
+    updatedRoles.add(role);
   }
 
   @override

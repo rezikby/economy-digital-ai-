@@ -90,12 +90,17 @@ class AdminUsersRepository {
     required String userId,
     required String fullName,
     required String? phone,
+    required String role,
   }) async {
     final uri = _userUri(userId);
     final response = await _send(
       'PATCH',
       uri,
-      body: {'full_name': fullName.trim(), 'phone': phone?.trim()},
+      body: {
+        'full_name': fullName.trim(),
+        'phone': phone?.trim(),
+        'role': role,
+      },
     );
     _throwForFailure(response, 'Perubahan akun gagal disimpan');
   }
