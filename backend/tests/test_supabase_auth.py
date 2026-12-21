@@ -156,6 +156,22 @@ class SupabaseAuthTests(unittest.TestCase):
             "http://localhost:5173",
         )
 
+    def test_flutter_web_dynamic_localhost_port_is_allowed_by_cors(self):
+        response = TestClient(app).options(
+            "/api/v1/auth/admin/verify",
+            headers={
+                "Origin": "http://localhost:52244",
+                "Access-Control-Request-Method": "GET",
+                "Access-Control-Request-Headers": "authorization",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.headers["access-control-allow-origin"],
+            "http://localhost:52244",
+        )
+
     @patch(
         "app.api.v1.admin.verify_superadmin_access_token",
         return_value={

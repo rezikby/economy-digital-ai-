@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../pembeli/screens/dashboard_pembeli_screen.dart';
+import '../penjual/screens/dashboard_penjual_screen.dart';
 import 'register_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -58,7 +60,7 @@ class _LoginScreenState extends State<LoginScreen> {
       // Cek role dan status akun di tabel profiles
       final profile = await client
           .from('profiles')
-          .select('account_status, is_buyer, is_superadmin')
+          .select('account_status, is_buyer, is_seller, is_superadmin')
           .eq('id', user.id)
           .maybeSingle();
 
@@ -78,15 +80,21 @@ class _LoginScreenState extends State<LoginScreen> {
         showMessage('Akun kamu tidak aktif.');
         return;
       }
-      if (profile['is_buyer'] != true) {
+      final isBuyer = profile['is_buyer'] == true;
+      final isSeller = profile['is_seller'] == true;
+      if (!isBuyer && !isSeller) {
         await client.auth.signOut();
-        showMessage('Akun ini bukan akun pembeli.');
+        showMessage('Akun ini tidak memiliki role pembeli atau penjual.');
         return;
       }
 
       if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const DashboardPembeliScreen()),
+        MaterialPageRoute(
+          builder: (_) => isSeller
+              ? const DashboardPenjualScreen()
+              : const DashboardPembeliScreen(),
+        ),
         (route) => false,
       );
     } on AuthException catch (e) {

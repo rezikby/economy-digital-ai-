@@ -7,6 +7,7 @@ import 'presentation/auth/login_screen.dart';
 import 'presentation/auth/onboarding_screen.dart';
 import 'presentation/auth/register_screen.dart';
 import 'presentation/pembeli/screens/dashboard_pembeli_screen.dart';
+import 'presentation/penjual/screens/dashboard_penjual_screen.dart';
 import 'presentation/auth/app_start_screen.dart';
 import 'presentation/superadmin/screens/superadmin_login_screen.dart';
 
@@ -65,6 +66,7 @@ class EconomyDigitalApp extends StatelessWidget {
         '/login': (_) => const LoginScreen(),
         '/register': (_) => const RegisterScreen(),
         '/dashboard-pembeli': (_) => const DashboardPembeliScreen(),
+        '/dashboard-penjual': (_) => const DashboardPenjualScreen(),
         '/admin/login': (_) {
           final loginScreen = SuperAdminLoginScreen(
             authService: authService,
