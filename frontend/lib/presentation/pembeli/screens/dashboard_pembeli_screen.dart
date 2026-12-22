@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'ajukan_penjual_screen.dart';
 import 'cari_produk_screen.dart';
+import 'penawaran_masuk_screen.dart';
+import 'pesanan_saya_screen.dart';
 
 class DashboardPembeliScreen extends StatefulWidget {
   const DashboardPembeliScreen({super.key});
@@ -13,6 +15,7 @@ class DashboardPembeliScreen extends StatefulWidget {
 class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
   final _supabase = Supabase.instance.client;
   late Future<Map<String, dynamic>?> _profileFuture;
+  bool _isLoggingOut = false;
 
   static const _bg = Color(0xFFF0F3F8);
   static const _primary = Color(0xFF456BE8);
@@ -30,6 +33,42 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
     return _supabase.from('profiles').select().eq('id', user.id).maybeSingle();
   }
 
+  Future<void> _logout() async {
+    if (_isLoggingOut) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Keluar Akun'),
+        content: const Text('Apakah Anda yakin ingin keluar dari akun ini?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Keluar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _isLoggingOut = true);
+    try {
+      await _supabase.auth.signOut();
+      if (!mounted) return;
+      Navigator.of(context).pushNamedAndRemoveUntil('/login', (_) => false);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal keluar: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _isLoggingOut = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -40,8 +79,23 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
         foregroundColor: Colors.white,
         actions: [
           IconButton(
+            tooltip: 'Muat ulang',
             icon: const Icon(Icons.refresh),
             onPressed: () => setState(() => _profileFuture = _loadProfile()),
+          ),
+          IconButton(
+            tooltip: 'Keluar',
+            icon: _isLoggingOut
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Icon(Icons.logout),
+            onPressed: _isLoggingOut ? null : _logout,
           ),
         ],
       ),
@@ -116,16 +170,22 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
                     icon: Icons.local_offer_outlined,
                     title: 'Penawaran Masuk',
                     subtitle: 'Timer 5 menit',
-                    onTap: () => ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Segera hadir.')),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const PenawaranMasukScreen(),
+                      ),
                     ),
                   ),
                   _MenuCard(
                     icon: Icons.shopping_bag_outlined,
                     title: 'Pesanan Saya',
                     subtitle: 'Bayar & lacak resi',
-                    onTap: () => ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Segera hadir.')),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const PesananSayaScreen(),
+                      ),
                     ),
                   ),
                 ],

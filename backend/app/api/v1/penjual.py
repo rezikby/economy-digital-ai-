@@ -22,6 +22,8 @@ from app.schemas.seller_schema import (
     SellerOrderResponse,
     SellerStatisticsResponse,
 )
+from pydantic import BaseModel, Field
+from app.services.seller_bank import get_seller_bank_account, save_seller_bank_account
 from app.services.seller_audit import record_seller_audit
 from app.services.seller_statistics import (
     aggregate_store_statistics,
@@ -32,15 +34,16 @@ from app.services.seller_statistics import (
 router = APIRouter(prefix="/penjual", tags=["penjual"])
 
 _PRODUCT_SELECT_FULL = (
-    "id,seller_id,business_id,name,description,price,stock,category,"
-    "location,unit,is_active,status,created_at,updated_at"
+    "*"
+
 )
-_PRODUCT_SELECT_CORE = "id,seller_id,name,description,price,stock"
+_PRODUCT_SELECT_CORE = "*"
 _PRODUCT_OPTIONAL_FIELDS = {
     "business_id",
     "category",
     "location",
-    "unit",
+    "unit", "quality", "distribution_area",
+    "image_url",
     "min_price",
     "status",
     "is_active",
@@ -313,11 +316,12 @@ def create_product(
 ):
     business_id = _resolve_seller_business_id(current_user)
     insert_payload: dict[str, Any] = {
-        **payload.model_dump(),
+        **payload.model_dump(exclude_none=True),
         "seller_id": str(current_user.id),
-        "min_price": payload.price,
+        "min_price": payload.min_price if payload.min_price is not None else payload.price,
         "status": "ACTIVE" if payload.is_active else "INACTIVE",
     }
+    if "distribution_area" in insert_payload and isinstance(insert_payload["distribution_area"], str): insert_payload["distribution_area"] = [p.strip() for p in insert_payload["distribution_area"].split(",") if p.strip()]
     if business_id is not None:
         insert_payload["business_id"] = business_id
 
@@ -353,8 +357,9 @@ def update_product(
     updates = payload.model_dump(exclude_unset=True)
     if "is_active" in updates:
         updates["status"] = "ACTIVE" if updates["is_active"] else "INACTIVE"
-    if "price" in updates:
+    if "price" in updates and "min_price" not in updates:
         updates["min_price"] = updates["price"]
+    if "distribution_area" in updates and isinstance(updates["distribution_area"], str): updates["distribution_area"] = [p.strip() for p in updates["distribution_area"].split(",") if p.strip()]
     updates["updated_at"] = datetime.now(timezone.utc).isoformat()
 
     products = _product_request_with_fallback(
@@ -793,6 +798,7 @@ def update_seller_offer(
     updates = payload.model_dump(exclude_unset=True)
     if "message" in updates and isinstance(updates["message"], str):
         updates["message"] = updates["message"].strip()
+    if "distribution_area" in updates and isinstance(updates["distribution_area"], str): updates["distribution_area"] = [p.strip() for p in updates["distribution_area"].split(",") if p.strip()]
     updates["updated_at"] = datetime.now(timezone.utc).isoformat()
 
     updated = supabase_request(
@@ -913,3 +919,29 @@ def list_seller_audit_logs(
         },
     )
     return logs if isinstance(logs, list) else []
+
+
+class SellerBankAccountPayload(BaseModel):
+    bank_name: str = Field(min_length=2, max_length=60)
+    account_number: str = Field(min_length=4, max_length=40)
+    account_holder: str = Field(min_length=2, max_length=100)
+
+
+@router.get("/bank-account")
+def get_my_bank_account(
+    current_user: User = Depends(require_roles(UserRole.PENJUAL)),
+):
+    return get_seller_bank_account(str(current_user.id))
+
+
+@router.put("/bank-account")
+def update_my_bank_account(
+    payload: SellerBankAccountPayload,
+    current_user: User = Depends(require_roles(UserRole.PENJUAL)),
+):
+    return save_seller_bank_account(
+        str(current_user.id),
+        bank_name=payload.bank_name,
+        account_number=payload.account_number,
+        account_holder=payload.account_holder,
+    )

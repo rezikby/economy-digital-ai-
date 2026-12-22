@@ -37,6 +37,7 @@ dependencies:
   http: ^1.7.0
   supabase_flutter: ^2.18.5
   file_saver: ^0.4.0
+  image_picker: ^1.2.4
 
 dev_dependencies:
   flutter_test:

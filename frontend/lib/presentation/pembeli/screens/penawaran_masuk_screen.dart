@@ -1,0 +1,494 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../repositories/pembeli_repository.dart';
+import 'pesanan_saya_screen.dart';
+
+class PenawaranMasukScreen extends StatefulWidget {
+  const PenawaranMasukScreen({super.key, this.repository});
+
+  final PembeliRepository? repository;
+
+  @override
+  State<PenawaranMasukScreen> createState() => _PenawaranMasukScreenState();
+}
+
+class _PenawaranMasukScreenState extends State<PenawaranMasukScreen> {
+  static const _bg = Color(0xFFF0F3F8);
+  static const _primary = Color(0xFF456BE8);
+  static const _ink = Color(0xFF1E293B);
+
+  late final PembeliRepository _repository;
+  List<BuyerIncomingOffer> _offers = const [];
+  bool _isLoading = true;
+  String? _error;
+  String _selectedStatus = 'all';
+  String? _busyOfferId;
+  Timer? _countdownTimer;
+  DateTime _now = DateTime.now();
+
+  @override
+  void initState() {
+    super.initState();
+    _repository = widget.repository ?? PembeliRepository();
+    _loadOffers();
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) {
+        setState(() => _now = DateTime.now());
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _countdownTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _loadOffers() async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+    try {
+      final data = await _repository.fetchOffers(status: _selectedStatus);
+      if (!mounted) return;
+      setState(() {
+        _offers = data;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString();
+        _isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _acceptOffer(BuyerIncomingOffer offer) async {
+    final addressCtrl = TextEditingController(
+      text: offer.requestLocation ?? '',
+    );
+    final notesCtrl = TextEditingController();
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Terima Penawaran'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Produk: ${offer.requestProductName ?? 'Penawaran Penjual'}',
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Total: Rp ${_formatRupiah(offer.offeredPrice * offer.offeredQuantity)} '
+              '(${offer.offeredQuantity} × Rp ${_formatRupiah(offer.offeredPrice)})',
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: addressCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Alamat Pengiriman',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: notesCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Catatan (opsional)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: _primary),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Terima & Buat Pesanan'),
+          ),
+        ],
+      ),
+    );
+
+    final address = addressCtrl.text.trim();
+    final notes = notesCtrl.text.trim();
+    addressCtrl.dispose();
+    notesCtrl.dispose();
+
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _busyOfferId = offer.id);
+    try {
+      await _repository.acceptOffer(
+        offerId: offer.id,
+        shippingAddress: address,
+        notes: notes,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Penawaran diterima! Pesanan berhasil dibuat.'),
+          action: SnackBarAction(
+            label: 'Lihat Pesanan',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const PesananSayaScreen()),
+            ),
+          ),
+        ),
+      );
+      await _loadOffers();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Gagal menerima penawaran: $e')));
+    } finally {
+      if (mounted) setState(() => _busyOfferId = null);
+    }
+  }
+
+  Future<void> _rejectOffer(BuyerIncomingOffer offer) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Tolak Penawaran'),
+        content: const Text('Yakin ingin menolak penawaran dari penjual ini?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red.shade600),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Tolak'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _busyOfferId = offer.id);
+    try {
+      await _repository.rejectOffer(offer.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Penawaran ditolak.')));
+      await _loadOffers();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Gagal menolak penawaran: $e')));
+    } finally {
+      if (mounted) setState(() => _busyOfferId = null);
+    }
+  }
+
+  String _formatDuration(Duration duration) {
+    final minutes = duration.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final seconds = duration.inSeconds.remainder(60).toString().padLeft(2, '0');
+    if (duration.inHours > 0) {
+      return '${duration.inHours}:$minutes:$seconds';
+    }
+    return '$minutes:$seconds';
+  }
+
+  String _formatRupiah(int amount) {
+    final raw = amount.toString();
+    final buf = StringBuffer();
+    for (var i = 0; i < raw.length; i++) {
+      final reverseIdx = raw.length - i;
+      buf.write(raw[i]);
+      if (reverseIdx > 1 && reverseIdx % 3 == 1) {
+        buf.write('.');
+      }
+    }
+    return buf.toString();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const filters = [
+      ('all', 'Semua'),
+      ('PENDING', 'Menunggu'),
+      ('ACCEPTED', 'Diterima'),
+      ('REJECTED', 'Ditolak'),
+      ('EXPIRED', 'Kedaluwarsa'),
+    ];
+
+    return Scaffold(
+      backgroundColor: _bg,
+      appBar: AppBar(
+        title: const Text('Penawaran Masuk'),
+        backgroundColor: _primary,
+        foregroundColor: Colors.white,
+        actions: [
+          IconButton(
+            tooltip: 'Muat ulang',
+            icon: const Icon(Icons.refresh),
+            onPressed: _loadOffers,
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          SizedBox(
+            height: 52,
+            child: ListView.separated(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              scrollDirection: Axis.horizontal,
+              itemCount: filters.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (context, index) {
+                final (value, label) = filters[index];
+                final selected = _selectedStatus == value;
+                return ChoiceChip(
+                  label: Text(label),
+                  selected: selected,
+                  onSelected: (_) {
+                    if (_selectedStatus != value) {
+                      setState(() => _selectedStatus = value);
+                      _loadOffers();
+                    }
+                  },
+                );
+              },
+            ),
+          ),
+          Expanded(child: _buildBody()),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBody() {
+    if (_isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (_error != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.error_outline, size: 42, color: Colors.red),
+              const SizedBox(height: 12),
+              Text(_error!, textAlign: TextAlign.center),
+              const SizedBox(height: 12),
+              ElevatedButton(
+                onPressed: _loadOffers,
+                child: const Text('Coba lagi'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    if (_offers.isEmpty) {
+      return RefreshIndicator(
+        onRefresh: _loadOffers,
+        child: ListView(
+          children: const [
+            SizedBox(height: 120),
+            Icon(Icons.local_offer_outlined, size: 48, color: Colors.black38),
+            SizedBox(height: 12),
+            Center(
+              child: Text(
+                'Belum ada penawaran masuk.',
+                style: TextStyle(fontSize: 15, color: Colors.black54),
+              ),
+            ),
+            SizedBox(height: 6),
+            Center(
+              child: Text(
+                'Buat permintaan produk terlebih dahulu agar penjual bisa mengirim penawaran.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12, color: Colors.black45),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: _loadOffers,
+      child: ListView.separated(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        itemCount: _offers.length,
+        separatorBuilder: (_, _) => const SizedBox(height: 12),
+        itemBuilder: (context, index) => _buildOfferCard(_offers[index]),
+      ),
+    );
+  }
+
+  Widget _buildOfferCard(BuyerIncomingOffer offer) {
+    final expired = offer.isExpiredAt(_now);
+    final effectiveStatus = offer.isPending && expired
+        ? 'EXPIRED'
+        : offer.status;
+    final canRespond = offer.isPending && !expired;
+    final remaining = offer.remainingTime(_now);
+    final isBusy = _busyOfferId == offer.id;
+
+    Color badgeColor;
+    String badgeText;
+    switch (effectiveStatus) {
+      case 'PENDING':
+        badgeColor = const Color(0xFFD97706);
+        badgeText = 'MENUNGGU';
+      case 'ACCEPTED':
+        badgeColor = const Color(0xFF15803D);
+        badgeText = 'DITERIMA';
+      case 'REJECTED':
+        badgeColor = const Color(0xFFB91C1C);
+        badgeText = 'DITOLAK';
+      case 'EXPIRED':
+        badgeColor = Colors.grey.shade600;
+        badgeText = 'EXPIRED';
+      default:
+        badgeColor = Colors.blueGrey;
+        badgeText = effectiveStatus;
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  offer.requestProductName ?? 'Penawaran Produk',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: _ink,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: badgeColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  badgeText,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: badgeColor,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Rp ${_formatRupiah(offer.offeredPrice)} × ${offer.offeredQuantity} '
+            '= Rp ${_formatRupiah(offer.offeredPrice * offer.offeredQuantity)}',
+            style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: _primary,
+            ),
+          ),
+          if (offer.requestLocation != null &&
+              offer.requestLocation!.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Lokasi: ${offer.requestLocation}',
+              style: const TextStyle(fontSize: 13, color: Colors.black54),
+            ),
+          ],
+          if (offer.message.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Pesan penjual: "${offer.message}"',
+              style: const TextStyle(fontSize: 13, color: Colors.black87),
+            ),
+          ],
+          if (canRespond && offer.expiresAt != null) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                const Icon(
+                  Icons.timer_outlined,
+                  size: 16,
+                  color: Color(0xFFD97706),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  'Sisa waktu: ${_formatDuration(remaining)}',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFFD97706),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          if (canRespond) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.red.shade700,
+                    ),
+                    onPressed: isBusy ? null : () => _rejectOffer(offer),
+                    child: const Text('Tolak'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(backgroundColor: _primary),
+                    onPressed: isBusy ? null : () => _acceptOffer(offer),
+                    child: isBusy
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Text('Terima'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}

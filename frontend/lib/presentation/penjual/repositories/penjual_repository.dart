@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -67,7 +68,8 @@ class PenjualRepository {
     required int stock,
     String? description,
     String? category,
-    String? location,
+    String? location, String? unit, int? minPrice, String? quality, String? distributionArea,
+    String? imageUrl,
     bool isActive = true,
   }) async {
     final uri = Uri.parse(_backendApiUrl).resolve('/api/v1/penjual/products');
@@ -80,7 +82,8 @@ class PenjualRepository {
         'price': price,
         'stock': stock,
         'category': _nullableTrim(category),
-        'location': _nullableTrim(location),
+        'location': _nullableTrim(location), if (_nullableTrim(unit) != null) 'unit': unit!.trim(), if (minPrice != null) 'min_price': minPrice, if (_nullableTrim(quality) != null) 'quality': quality!.trim(), if (_nullableTrim(distributionArea) != null) 'distribution_area': distributionArea!.trim(),
+        'image_url': _nullableTrim(imageUrl),
         'is_active': isActive,
       },
     );
@@ -97,7 +100,8 @@ class PenjualRepository {
     int? price,
     int? stock,
     String? category,
-    String? location,
+    String? location, String? unit, int? minPrice, String? quality, String? distributionArea,
+    String? imageUrl,
     bool? isActive,
   }) async {
     final uri = Uri.parse(
@@ -109,7 +113,8 @@ class PenjualRepository {
     if (price != null) payload['price'] = price;
     if (stock != null) payload['stock'] = stock;
     if (category != null) payload['category'] = _nullableTrim(category);
-    if (location != null) payload['location'] = _nullableTrim(location);
+    if (location != null) payload['location'] = _nullableTrim(location); if (unit != null && unit.trim().isNotEmpty) payload['unit'] = unit.trim(); if (minPrice != null) payload['min_price'] = minPrice; if (quality != null) payload['quality'] = _nullableTrim(quality); if (distributionArea != null) payload['distribution_area'] = _nullableTrim(distributionArea);
+    if (imageUrl != null) payload['image_url'] = imageUrl;
     if (isActive != null) payload['is_active'] = isActive;
 
     final response = await _send('PATCH', uri, body: payload);
@@ -255,6 +260,40 @@ class PenjualRepository {
     return SellerStoreStats.fromJson(decoded);
   }
 
+  Future<Map<String, dynamic>> fetchBankAccount() async {
+    final uri = Uri.parse(_backendApiUrl).resolve('/api/v1/penjual/bank-account');
+    final response = await _send('GET', uri);
+    _throwForFailure(response, 'Data rekening gagal dimuat');
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('Format data rekening tidak valid.');
+    }
+    return decoded;
+  }
+
+  Future<Map<String, dynamic>> saveBankAccount({
+    required String bankName,
+    required String accountNumber,
+    required String accountHolder,
+  }) async {
+    final uri = Uri.parse(_backendApiUrl).resolve('/api/v1/penjual/bank-account');
+    final response = await _send(
+      'PUT',
+      uri,
+      body: {
+        'bank_name': bankName.trim(),
+        'account_number': accountNumber.trim(),
+        'account_holder': accountHolder.trim(),
+      },
+    );
+    _throwForFailure(response, 'Rekening pembayaran gagal disimpan');
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('Format data rekening tidak valid.');
+    }
+    return decoded;
+  }
+
   Future<List<SellerAuditLog>> fetchAuditLogs({int limit = 20}) async {
     final uri = Uri.parse(_backendApiUrl)
         .resolve('/api/v1/penjual/audit-logs')
@@ -268,6 +307,37 @@ class PenjualRepository {
     return decoded
         .map((item) => SellerAuditLog.fromJson(item as Map<String, dynamic>))
         .toList(growable: false);
+  }
+
+  Future<String> uploadProductImage({
+    required Uint8List bytes,
+    required String fileName,
+    required String contentType,
+  }) async {
+    final client = Supabase.instance.client;
+    final userId = client.auth.currentUser?.id;
+    if (userId == null) {
+      throw const PenjualApiException(
+        'Sesi penjual tidak ditemukan. Silakan login ulang.',
+        statusCode: 401,
+      );
+    }
+    final extension = fileName.contains('.')
+        ? fileName.split('.').last.toLowerCase()
+        : 'jpg';
+    final path = '$userId/${DateTime.now().millisecondsSinceEpoch}.$extension';
+    try {
+      await client.storage
+          .from('product-images')
+          .uploadBinary(
+            path,
+            bytes,
+            fileOptions: FileOptions(contentType: contentType),
+          );
+    } on StorageException catch (error) {
+      throw PenjualApiException('Foto gagal diunggah: ${error.message}');
+    }
+    return client.storage.from('product-images').getPublicUrl(path);
   }
 
   String? _nullableTrim(String? value) {
