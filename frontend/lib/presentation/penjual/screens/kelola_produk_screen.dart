@@ -1,4 +1,7 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../models/penjual_models.dart';
 import '../repositories/penjual_repository.dart';
@@ -98,6 +101,16 @@ class _KelolaProdukScreenState extends State<KelolaProdukScreen> {
 
     setState(() => _isMutating = true);
     try {
+      // Unggah foto dulu (kalau penjual memilih foto baru)
+      String? imageUrl;
+      if (result.imageBytes != null) {
+        imageUrl = await _repository.uploadProductImage(
+          bytes: result.imageBytes!,
+          fileName: result.imageName ?? 'foto.jpg',
+          contentType: result.imageContentType ?? 'image/jpeg',
+        );
+      }
+
       if (existing == null) {
         await _repository.createProduct(
           name: result.name,
@@ -106,6 +119,11 @@ class _KelolaProdukScreenState extends State<KelolaProdukScreen> {
           stock: result.stock,
           category: result.category,
           location: result.location,
+          unit: result.unit,
+          minPrice: result.minPrice,
+          quality: result.quality,
+          distributionArea: result.distributionArea,
+          imageUrl: imageUrl,
           isActive: result.isActive,
         );
         if (!mounted) return;
@@ -123,6 +141,11 @@ class _KelolaProdukScreenState extends State<KelolaProdukScreen> {
           stock: result.stock,
           category: result.category,
           location: result.location,
+          unit: result.unit,
+          minPrice: result.minPrice,
+          quality: result.quality,
+          distributionArea: result.distributionArea,
+          imageUrl: imageUrl,
           isActive: result.isActive,
         );
         if (!mounted) return;
@@ -424,6 +447,7 @@ class _ProductCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isOutOfStock = product.stock == 0;
     final isLowStock = product.stock > 0 && product.stock <= 5;
+    final imageUrl = product.imageUrl;
 
     return Card(
       color: Colors.white,
@@ -441,6 +465,28 @@ class _ProductCard extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (imageUrl != null && imageUrl.isNotEmpty) ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Image.network(
+                      imageUrl,
+                      width: 64,
+                      height: 64,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => Container(
+                        width: 64,
+                        height: 64,
+                        color: const Color(0xFFF1F5F9),
+                        child: const Icon(
+                          Icons.image_not_supported_outlined,
+                          size: 24,
+                          color: penjualMutedColor,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                ],
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -591,6 +637,13 @@ class _ProductFormResult {
     this.description,
     this.category,
     this.location,
+    this.unit,
+    this.minPrice,
+    this.quality,
+    this.distributionArea,
+    this.imageBytes,
+    this.imageName,
+    this.imageContentType,
     required this.isActive,
   });
 
@@ -600,6 +653,13 @@ class _ProductFormResult {
   final String? description;
   final String? category;
   final String? location;
+  final String? unit;
+  final int? minPrice;
+  final String? quality;
+  final String? distributionArea;
+  final Uint8List? imageBytes;
+  final String? imageName;
+  final String? imageContentType;
   final bool isActive;
 }
 
@@ -613,14 +673,36 @@ class _ProductFormDialog extends StatefulWidget {
 }
 
 class _ProductFormDialogState extends State<_ProductFormDialog> {
+  static const _maxImageBytes = 2 * 1024 * 1024;
+
+  static const _unitOptions = [
+    'kg',
+    'gram',
+    'pcs',
+    'ikat',
+    'karung',
+    'liter',
+    'box',
+    'lusin',
+  ];
+
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _nameCtrl;
   late final TextEditingController _priceCtrl;
+  late final TextEditingController _minPriceCtrl;
   late final TextEditingController _stockCtrl;
   late final TextEditingController _categoryCtrl;
   late final TextEditingController _locationCtrl;
+  late final TextEditingController _qualityCtrl;
+  late final TextEditingController _distributionAreaCtrl;
   late final TextEditingController _descCtrl;
+  late String _unit;
   late bool _isActive;
+
+  Uint8List? _imageBytes;
+  String? _imageName;
+  String? _imageContentType;
+  String? _imageError;
 
   @override
   void initState() {
@@ -630,12 +712,21 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
     _priceCtrl = TextEditingController(
       text: existing != null ? '${existing.price}' : '',
     );
+    _minPriceCtrl = TextEditingController(
+      text: existing?.minPrice != null ? '${existing!.minPrice}' : '',
+    );
     _stockCtrl = TextEditingController(
       text: existing != null ? '${existing.stock}' : '1',
     );
     _categoryCtrl = TextEditingController(text: existing?.category ?? '');
     _locationCtrl = TextEditingController(text: existing?.location ?? '');
+    _qualityCtrl = TextEditingController(text: existing?.quality ?? '');
+    _distributionAreaCtrl = TextEditingController(
+      text: existing?.distributionArea ?? '',
+    );
     _descCtrl = TextEditingController(text: existing?.description ?? '');
+    final existingUnit = (existing?.unit ?? 'kg').trim().toLowerCase();
+    _unit = _unitOptions.contains(existingUnit) ? existingUnit : 'kg';
     _isActive = existing?.isActive ?? true;
   }
 
@@ -643,11 +734,111 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
   void dispose() {
     _nameCtrl.dispose();
     _priceCtrl.dispose();
+    _minPriceCtrl.dispose();
     _stockCtrl.dispose();
     _categoryCtrl.dispose();
     _locationCtrl.dispose();
+    _qualityCtrl.dispose();
+    _distributionAreaCtrl.dispose();
     _descCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickImage() async {
+    final picked = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1600,
+      imageQuality: 85,
+    );
+    if (picked == null) return;
+
+    final name = picked.name;
+    final lower = name.toLowerCase();
+    final String contentType;
+    if (lower.endsWith('.png')) {
+      contentType = 'image/png';
+    } else if (lower.endsWith('.webp')) {
+      contentType = 'image/webp';
+    } else if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) {
+      contentType = 'image/jpeg';
+    } else {
+      if (!mounted) return;
+      setState(() => _imageError = 'Format foto harus JPG, PNG, atau WEBP.');
+      return;
+    }
+
+    final bytes = await picked.readAsBytes();
+    if (!mounted) return;
+    if (bytes.length > _maxImageBytes) {
+      setState(() => _imageError = 'Ukuran foto maksimal 2 MB.');
+      return;
+    }
+
+    setState(() {
+      _imageBytes = bytes;
+      _imageName = name;
+      _imageContentType = contentType;
+      _imageError = null;
+    });
+  }
+
+  Widget _buildImagePreview() {
+    final existingUrl = widget.existing?.imageUrl;
+    final Widget content;
+    if (_imageBytes != null) {
+      content = Image.memory(
+        _imageBytes!,
+        width: double.infinity,
+        height: 150,
+        fit: BoxFit.cover,
+      );
+    } else if (existingUrl != null && existingUrl.isNotEmpty) {
+      content = Image.network(
+        existingUrl,
+        width: double.infinity,
+        height: 150,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => _imagePlaceholder(),
+      );
+    } else {
+      content = _imagePlaceholder();
+    }
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: _pickImage,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: content,
+      ),
+    );
+  }
+
+  Widget _imagePlaceholder() {
+    return Container(
+      width: double.infinity,
+      height: 150,
+      decoration: BoxDecoration(
+        color: const Color(0xFFF1F5F9),
+        border: Border.all(color: penjualBorderColor),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: const Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.add_photo_alternate_outlined, size: 36, color: penjualMutedColor),
+          SizedBox(height: 6),
+          Text(
+            'Tambah Foto Produk',
+            style: TextStyle(color: penjualMutedColor, fontSize: 13),
+          ),
+          Text(
+            'JPG, PNG, atau WEBP, maks 2 MB',
+            style: TextStyle(color: penjualMutedColor, fontSize: 11),
+          ),
+        ],
+      ),
+    );
   }
 
   void _submit() {
@@ -657,10 +848,17 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
       _ProductFormResult(
         name: _nameCtrl.text.trim(),
         price: int.parse(_priceCtrl.text.trim()),
+        minPrice: int.tryParse(_minPriceCtrl.text.trim()),
         stock: int.parse(_stockCtrl.text.trim()),
+        unit: _unit,
         category: _categoryCtrl.text.trim(),
         location: _locationCtrl.text.trim(),
+        quality: _qualityCtrl.text.trim(),
+        distributionArea: _distributionAreaCtrl.text.trim(),
         description: _descCtrl.text.trim(),
+        imageBytes: _imageBytes,
+        imageName: _imageName,
+        imageContentType: _imageContentType,
         isActive: _isActive,
       ),
     );
@@ -679,6 +877,21 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                _buildImagePreview(),
+                if (_imageError != null) ...[
+                  const SizedBox(height: 6),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      _imageError!,
+                      style: const TextStyle(
+                        color: Color(0xFFB91C1C),
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
                 TextFormField(
                   controller: _nameCtrl,
                   decoration: const InputDecoration(
@@ -700,7 +913,7 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
                         controller: _priceCtrl,
                         keyboardType: TextInputType.number,
                         decoration: const InputDecoration(
-                          labelText: 'Harga (Rp)',
+                          labelText: 'Harga Jual (Rp)',
                           border: OutlineInputBorder(),
                         ),
                         validator: (v) {
@@ -715,10 +928,38 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: TextFormField(
+                        controller: _minPriceCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Harga Minimum (Rp)',
+                          border: OutlineInputBorder(),
+                        ),
+                        validator: (v) {
+                          final raw = (v ?? '').trim();
+                          if (raw.isEmpty) return null;
+                          final parsed = int.tryParse(raw);
+                          if (parsed == null || parsed <= 0) {
+                            return 'Harus > 0.';
+                          }
+                          final sell = int.tryParse(_priceCtrl.text.trim());
+                          if (sell != null && parsed > sell) {
+                            return '≤ Harga jual.';
+                          }
+                          return null;
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
                         controller: _stockCtrl,
                         keyboardType: TextInputType.number,
                         decoration: const InputDecoration(
-                          labelText: 'Stok',
+                          labelText: 'Jumlah Stok',
                           border: OutlineInputBorder(),
                         ),
                         validator: (v) {
@@ -730,13 +971,39 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
                         },
                       ),
                     ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        initialValue: _unit,
+                        decoration: const InputDecoration(
+                          labelText: 'Satuan',
+                          border: OutlineInputBorder(),
+                        ),
+                        items: _unitOptions
+                            .map(
+                              (u) => DropdownMenuItem(value: u, child: Text(u)),
+                            )
+                            .toList(),
+                        onChanged: (v) {
+                          if (v != null) setState(() => _unit = v);
+                        },
+                      ),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: _categoryCtrl,
                   decoration: const InputDecoration(
-                    labelText: 'Kategori (opsional)',
+                    labelText: 'Kategori (Pertanian, Perikanan, UMKM, dll)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _qualityCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Kualitas / Kondisi (contoh: Segar, Grade A)',
                     border: OutlineInputBorder(),
                   ),
                 ),
@@ -744,7 +1011,15 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
                 TextFormField(
                   controller: _locationCtrl,
                   decoration: const InputDecoration(
-                    labelText: 'Lokasi Toko (opsional)',
+                    labelText: 'Lokasi Produk / Toko',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _distributionAreaCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Wilayah Distribusi (contoh: Bangka Belitung)',
                     border: OutlineInputBorder(),
                   ),
                 ),

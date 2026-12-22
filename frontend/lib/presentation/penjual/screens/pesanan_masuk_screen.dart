@@ -310,17 +310,16 @@ class _PesananMasukScreenState extends State<PesananMasukScreen> {
       );
     }
     if (order.status == 'shipped') {
-      return SizedBox(
-        width: double.infinity,
-        child: FilledButton(
-          style: FilledButton.styleFrom(
-            backgroundColor: const Color(0xFF15803D),
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 8),
+        child: Text(
+          'Pesanan sedang dikirim. Menunggu pembeli mengonfirmasi barang diterima.',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: Color(0xFF7C3AED),
+            fontSize: 13,
+            fontWeight: FontWeight.w500,
           ),
-          onPressed: () {
-            Navigator.pop(sheetContext);
-            _updateOrderStatus(order, 'completed');
-          },
-          child: const Text('Tandai Selesai'),
         ),
       );
     }
@@ -532,16 +531,13 @@ class _PesananMasukScreenState extends State<PesananMasukScreen> {
                               child: const Text('Kirim'),
                             )
                           else if (order.status == 'shipped')
-                            FilledButton(
-                              style: FilledButton.styleFrom(
-                                backgroundColor: const Color(0xFF15803D),
-                                visualDensity: VisualDensity.compact,
+                            const Text(
+                              'Menunggu pembeli',
+                              style: TextStyle(
+                                color: Color(0xFF7C3AED),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
                               ),
-                              onPressed: _isMutating
-                                  ? null
-                                  : () =>
-                                        _updateOrderStatus(order, 'completed'),
-                              child: const Text('Selesaikan'),
                             )
                           else
                             const Text(

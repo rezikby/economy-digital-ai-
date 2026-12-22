@@ -72,5 +72,5 @@ untuk run front
 # flutter run -d chrome --web-port 5173
 
 untuk run backend
-# source venv/bin/activate
+# venv\Scripts\activate
 # uvicorn app.main:app --reload

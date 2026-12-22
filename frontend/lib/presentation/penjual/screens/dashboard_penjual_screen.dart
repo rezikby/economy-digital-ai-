@@ -28,6 +28,7 @@ class DashboardPenjualScreen extends StatefulWidget {
 class _DashboardPenjualScreenState extends State<DashboardPenjualScreen> {
   late Future<_DashboardSnapshot> _dashboardFuture;
   PenjualRepository? _repository;
+  bool _isLoggingOut = false;
 
   static const _bg = penjualBgColor;
   static const _primary = penjualPrimaryColor;
@@ -109,6 +110,174 @@ class _DashboardPenjualScreenState extends State<DashboardPenjualScreen> {
     setState(() {
       _dashboardFuture = _loadDashboard();
     });
+  }
+
+  Future<void> _openBankAccountDialog() async {
+    Map<String, dynamic> current = const {};
+    try {
+      current = await _resolveRepository().fetchBankAccount();
+    } catch (_) {
+      // Tetap buka dialog meski gagal memuat data awal
+    }
+    if (!mounted) return;
+
+    final bankCtrl = TextEditingController(
+      text: (current['bank_name'] ?? '').toString(),
+    );
+    final numberCtrl = TextEditingController(
+      text: (current['account_number'] ?? '').toString(),
+    );
+    final holderCtrl = TextEditingController(
+      text: (current['account_holder'] ?? '').toString(),
+    );
+    bool isSaving = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Rekening Pembayaran Toko'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Pembeli akan melihat nomor rekening ini saat melakukan transfer pembayaran.',
+                  style: TextStyle(fontSize: 12, color: Colors.black54),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: bankCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Nama Bank / E-Wallet',
+                    hintText: 'Contoh: BCA, BRI, DANA, GoPay',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: numberCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Nomor Rekening / No. E-Wallet',
+                    hintText: 'Contoh: 1234567890',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: holderCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Atas Nama Pemilik Rekening',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: isSaving ? null : () => Navigator.pop(dialogContext),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: _primary),
+              onPressed: isSaving
+                  ? null
+                  : () async {
+                      if (bankCtrl.text.trim().length < 2 ||
+                          numberCtrl.text.trim().length < 4 ||
+                          holderCtrl.text.trim().length < 2) {
+                        ScaffoldMessenger.of(this.context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Nama bank, nomor rekening, dan atas nama wajib diisi.',
+                            ),
+                          ),
+                        );
+                        return;
+                      }
+                      setDialogState(() => isSaving = true);
+                      try {
+                        await _resolveRepository().saveBankAccount(
+                          bankName: bankCtrl.text.trim(),
+                          accountNumber: numberCtrl.text.trim(),
+                          accountHolder: holderCtrl.text.trim(),
+                        );
+                        if (!mounted) return;
+                        if (dialogContext.mounted) {
+                          Navigator.pop(dialogContext);
+                        }
+                        showPenjualNotification(
+                          this.context,
+                          'Rekening pembayaran berhasil disimpan.',
+                          type: PenjualNotificationType.success,
+                        );
+                      } catch (e) {
+                        if (!mounted) return;
+                        setDialogState(() => isSaving = false);
+                        showPenjualNotification(
+                          this.context,
+                          'Gagal menyimpan rekening: $e',
+                          type: PenjualNotificationType.error,
+                        );
+                      }
+                    },
+              child: isSaving
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text('Simpan'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    bankCtrl.dispose();
+    numberCtrl.dispose();
+    holderCtrl.dispose();
+  }
+
+  Future<void> _logout() async {
+    if (_isLoggingOut) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Keluar Akun'),
+        content: const Text('Apakah Anda yakin ingin keluar dari akun ini?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Keluar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _isLoggingOut = true);
+    try {
+      await Supabase.instance.client.auth.signOut();
+      if (!mounted) return;
+      Navigator.of(context).pushNamedAndRemoveUntil('/login', (_) => false);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal keluar: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _isLoggingOut = false);
+    }
   }
 
   void _navigateTo(String routeName, WidgetBuilder fallbackBuilder) {
@@ -207,6 +376,20 @@ class _DashboardPenjualScreenState extends State<DashboardPenjualScreen> {
                 icon: const Icon(Icons.refresh),
                 onPressed: _refreshDashboard,
               ),
+              IconButton(
+                tooltip: 'Keluar',
+                icon: _isLoggingOut
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.logout),
+                onPressed: _isLoggingOut ? null : _logout,
+              ),
             ],
           ),
           body: _buildBody(snapshot),
@@ -258,6 +441,12 @@ class _DashboardPenjualScreenState extends State<DashboardPenjualScreen> {
                 const SizedBox(height: 6),
                 Text('Status akun: $accountStatus'),
                 const Text('Role: Penjual'),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: _openBankAccountDialog,
+                  icon: const Icon(Icons.account_balance_outlined, size: 18),
+                  label: const Text('Atur Rekening Pembayaran'),
+                ),
               ],
             ),
           ),

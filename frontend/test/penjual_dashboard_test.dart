@@ -40,7 +40,8 @@ class _FakePenjualRepository extends PenjualRepository {
     required int stock,
     String? description,
     String? category,
-    String? location,
+    String? location, String? unit, int? minPrice, String? quality, String? distributionArea,
+    String? imageUrl,
     bool isActive = true,
   }) async {
     actions.add('createProduct:$name');
@@ -52,7 +53,7 @@ class _FakePenjualRepository extends PenjualRepository {
       price: price,
       stock: stock,
       category: category,
-      location: location,
+      location: location, unit: unit, minPrice: minPrice, quality: quality, distributionArea: distributionArea,
       isActive: isActive,
     );
     products = [created, ...products];

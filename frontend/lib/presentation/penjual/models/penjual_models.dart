@@ -7,7 +7,8 @@ class SellerProduct {
     required this.stock,
     this.description,
     this.category,
-    this.location,
+    this.location, this.unit, this.minPrice, this.quality, this.distributionArea,
+    this.imageUrl,
     this.isActive = true,
     this.createdAt,
     this.updatedAt,
@@ -20,7 +21,8 @@ class SellerProduct {
   final int price;
   final int stock;
   final String? category;
-  final String? location;
+  final String? location; final String? unit; final int? minPrice; final String? quality; final String? distributionArea;
+  final String? imageUrl;
   final bool isActive;
   final DateTime? createdAt;
   final DateTime? updatedAt;
@@ -46,7 +48,8 @@ class SellerProduct {
       price: priceValue.toInt(),
       stock: stockValue.toInt(),
       category: json['category'] as String?,
-      location: json['location'] as String?,
+      location: json['location'] as String?, unit: json['unit'] as String?, minPrice: json['min_price'] is num ? (json['min_price'] as num).toInt() : null, quality: json['quality'] as String?, distributionArea: json['distribution_area'] as String?,
+      imageUrl: json['image_url'] as String?,
       isActive: json['is_active'] is bool ? json['is_active'] as bool : true,
       createdAt: _parseDate(json['created_at']),
       updatedAt: _parseDate(json['updated_at']),
