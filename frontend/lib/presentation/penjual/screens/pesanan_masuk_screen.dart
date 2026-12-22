@@ -1,0 +1,766 @@
+import 'package:flutter/material.dart';
+
+import '../models/penjual_models.dart';
+import '../repositories/penjual_repository.dart';
+import '../widgets/penjual_state_widgets.dart';
+
+class PesananMasukScreen extends StatefulWidget {
+  const PesananMasukScreen({super.key, this.repository});
+
+  final PenjualRepository? repository;
+
+  @override
+  State<PesananMasukScreen> createState() => _PesananMasukScreenState();
+}
+
+class _PesananMasukScreenState extends State<PesananMasukScreen> {
+  static const _statusOptions = <(String, String)>[
+    ('all', 'Semua'),
+    ('pending', 'Menunggu'),
+    ('processing', 'Diproses'),
+    ('shipped', 'Dikirim'),
+    ('completed', 'Selesai'),
+    ('cancelled', 'Dibatalkan'),
+  ];
+
+  late final PenjualRepository _repository;
+  List<SellerOrder> _orders = const [];
+  bool _isLoading = true;
+  bool _isMutating = false;
+  String? _errorMessage;
+  String _selectedStatus = 'all';
+
+  @override
+  void initState() {
+    super.initState();
+    _repository = widget.repository ?? PenjualRepository();
+    _loadOrders();
+  }
+
+  Future<void> _loadOrders() async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+    try {
+      final orders = await _repository.fetchOrders(status: _selectedStatus);
+      if (!mounted) return;
+      setState(() {
+        _orders = orders;
+        _isLoading = false;
+      });
+    } on PenjualApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = error.message;
+        _isLoading = false;
+      });
+    } on FormatException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = error.message;
+        _isLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = 'Terjadi kesalahan saat memuat pesanan.';
+        _isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _updateOrderStatus(
+    SellerOrder order,
+    String nextStatus, {
+    String? courier,
+    String? trackingNumber,
+    String? cancelReason,
+  }) async {
+    setState(() => _isMutating = true);
+    try {
+      await _repository.updateOrderStatus(
+        orderId: order.id,
+        status: nextStatus,
+        courier: courier,
+        trackingNumber: trackingNumber,
+        cancelReason: cancelReason,
+      );
+      if (!mounted) return;
+      showPenjualNotification(
+        context,
+        'Pesanan #${order.id} diperbarui menjadi ${_statusLabel(nextStatus)}.',
+        type: PenjualNotificationType.success,
+      );
+      await _loadOrders();
+    } on PenjualApiException catch (error) {
+      if (!mounted) return;
+      showPenjualNotification(
+        context,
+        error.message,
+        type: PenjualNotificationType.error,
+      );
+    } finally {
+      if (mounted) setState(() => _isMutating = false);
+    }
+  }
+
+  Future<void> _promptShipment(SellerOrder order) async {
+    final result = await showDialog<({String courier, String trackingNumber})>(
+      context: context,
+      builder: (_) => const _ShipmentDialog(),
+    );
+    if (result == null || !mounted) return;
+    await _updateOrderStatus(
+      order,
+      'shipped',
+      courier: result.courier,
+      trackingNumber: result.trackingNumber,
+    );
+  }
+
+  Future<void> _promptCancel(SellerOrder order) async {
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (_) => const _CancelOrderDialog(),
+    );
+    if (reason == null || !mounted) return;
+    await _updateOrderStatus(order, 'cancelled', cancelReason: reason);
+  }
+
+  Future<void> _openOrderDetail(SellerOrder order) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Detail Pesanan #${order.id}',
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: penjualInkColor,
+                      ),
+                    ),
+                  ),
+                  _OrderStatusBadge(status: order.status),
+                ],
+              ),
+              const SizedBox(height: 12),
+              _DetailRow(
+                label: 'Pembeli',
+                value: order.buyerName ?? order.buyerId,
+              ),
+              _DetailRow(
+                label: 'Tanggal',
+                value: formatDateTimeShort(order.createdAt),
+              ),
+              _DetailRow(
+                label: 'Alamat Kirim',
+                value: order.shippingAddress ?? '-',
+              ),
+              if (order.notes != null && order.notes!.isNotEmpty)
+                _DetailRow(label: 'Catatan', value: order.notes!),
+              if (order.trackingNumber != null &&
+                  order.trackingNumber!.isNotEmpty)
+                _DetailRow(
+                  label: 'Resi (${order.courier ?? 'Kurir'})',
+                  value: order.trackingNumber!,
+                ),
+              if (order.cancelReason != null && order.cancelReason!.isNotEmpty)
+                _DetailRow(
+                  label: 'Alasan Batal',
+                  value: order.cancelReason!,
+                ),
+              const Divider(height: 24),
+              const Text(
+                'Daftar Item',
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: penjualInkColor,
+                ),
+              ),
+              const SizedBox(height: 8),
+              if (order.items.isEmpty)
+                const Text(
+                  'Tidak ada detail item pada pesanan ini.',
+                  style: TextStyle(color: penjualMutedColor),
+                )
+              else
+                ...order.items.map(
+                  (item) => Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${item.productName} (${item.quantity}x '
+                            '${formatRupiah(item.unitPrice)})',
+                            style: const TextStyle(fontSize: 13),
+                          ),
+                        ),
+                        Text(
+                          formatRupiah(item.subtotal),
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              const Divider(height: 20),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Total Pesanan',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  Text(
+                    formatRupiah(order.total),
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: penjualPrimaryColor,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              _buildActionButtons(sheetContext, order),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildActionButtons(BuildContext sheetContext, SellerOrder order) {
+    if (order.status == 'pending') {
+      return Row(
+        children: [
+          Expanded(
+            child: OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: const Color(0xFFB91C1C),
+              ),
+              onPressed: () {
+                Navigator.pop(sheetContext);
+                _promptCancel(order);
+              },
+              child: const Text('Tolak'),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: penjualPrimaryColor,
+              ),
+              onPressed: () {
+                Navigator.pop(sheetContext);
+                _updateOrderStatus(order, 'processing');
+              },
+              child: const Text('Proses Pesanan'),
+            ),
+          ),
+        ],
+      );
+    }
+    if (order.status == 'processing') {
+      return Row(
+        children: [
+          Expanded(
+            child: OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: const Color(0xFFB91C1C),
+              ),
+              onPressed: () {
+                Navigator.pop(sheetContext);
+                _promptCancel(order);
+              },
+              child: const Text('Batalkan'),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: penjualPrimaryColor,
+              ),
+              onPressed: () {
+                Navigator.pop(sheetContext);
+                _promptShipment(order);
+              },
+              child: const Text('Kirim & Input Resi'),
+            ),
+          ),
+        ],
+      );
+    }
+    if (order.status == 'shipped') {
+      return SizedBox(
+        width: double.infinity,
+        child: FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFF15803D),
+          ),
+          onPressed: () {
+            Navigator.pop(sheetContext);
+            _updateOrderStatus(order, 'completed');
+          },
+          child: const Text('Tandai Selesai'),
+        ),
+      );
+    }
+    return SizedBox(
+      width: double.infinity,
+      child: TextButton(
+        onPressed: () => Navigator.pop(sheetContext),
+        child: const Text('Tutup'),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pendingCount = _orders.where((o) => o.status == 'pending').length;
+
+    return Scaffold(
+      backgroundColor: penjualBgColor,
+      appBar: AppBar(
+        title: const Text('Pesanan Masuk'),
+        backgroundColor: penjualPrimaryColor,
+        foregroundColor: Colors.white,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            tooltip: 'Muat ulang pesanan',
+            onPressed: _isLoading || _isMutating ? null : _loadOrders,
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          if (_isMutating) const LinearProgressIndicator(minHeight: 3),
+          Container(
+            color: Colors.white,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: _statusOptions.map((option) {
+                  final (code, label) = option;
+                  final selected = _selectedStatus == code;
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(label),
+                      selected: selected,
+                      selectedColor: const Color(0xFFE8EDFD),
+                      labelStyle: TextStyle(
+                        color: selected ? penjualPrimaryColor : penjualInkColor,
+                        fontWeight:
+                            selected ? FontWeight.w600 : FontWeight.w400,
+                      ),
+                      onSelected: (_) {
+                        if (_selectedStatus == code) return;
+                        setState(() => _selectedStatus = code);
+                        _loadOrders();
+                      },
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+          ),
+          Expanded(child: _buildBody(pendingCount)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBody(int pendingCount) {
+    if (_isLoading) {
+      return const PenjualLoadingState(message: 'Memuat pesanan masuk...');
+    }
+    if (_errorMessage != null) {
+      return PenjualErrorState(
+        message: _errorMessage!,
+        onRetry: _loadOrders,
+      );
+    }
+    if (_orders.isEmpty) {
+      return const PenjualEmptyState(
+        icon: Icons.receipt_long_outlined,
+        title: 'Belum Ada Pesanan',
+        subtitle:
+            'Pesanan pembeli yang masuk untuk produk toko Anda akan muncul di sini.',
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: _loadOrders,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          if (pendingCount > 0) ...[
+            PenjualAlertBanner(
+              message:
+                  'Ada $pendingCount pesanan baru yang menunggu konfirmasi Anda.',
+            ),
+            const SizedBox(height: 12),
+          ],
+          ..._orders.map(
+            (order) => Card(
+              color: Colors.white,
+              elevation: 0,
+              margin: const EdgeInsets.only(bottom: 12),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: const BorderSide(color: penjualBorderColor),
+              ),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: () => _openOrderDetail(order),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Pesanan #${order.id}',
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: penjualInkColor,
+                              ),
+                            ),
+                          ),
+                          _OrderStatusBadge(status: order.status),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Pembeli: ${order.buyerName ?? order.buyerId}',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: penjualMutedColor,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${order.items.length} item • ${formatDateTimeShort(order.createdAt)}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: penjualMutedColor,
+                        ),
+                      ),
+                      if (order.items.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          order.items
+                              .map((e) => '${e.productName} (${e.quantity}x)')
+                              .join(', '),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: penjualInkColor,
+                          ),
+                        ),
+                      ],
+                      if (order.trackingNumber != null &&
+                          order.trackingNumber!.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          'Resi: ${order.trackingNumber}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: penjualPrimaryColor,
+                          ),
+                        ),
+                      ],
+                      const Divider(height: 18),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            formatRupiah(order.total),
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: penjualPrimaryColor,
+                            ),
+                          ),
+                          if (order.status == 'pending')
+                            FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: penjualPrimaryColor,
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              onPressed: _isMutating
+                                  ? null
+                                  : () =>
+                                        _updateOrderStatus(order, 'processing'),
+                              child: const Text('Proses'),
+                            )
+                          else if (order.status == 'processing')
+                            FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: penjualPrimaryColor,
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              onPressed: _isMutating
+                                  ? null
+                                  : () => _promptShipment(order),
+                              child: const Text('Kirim'),
+                            )
+                          else if (order.status == 'shipped')
+                            FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: const Color(0xFF15803D),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              onPressed: _isMutating
+                                  ? null
+                                  : () =>
+                                        _updateOrderStatus(order, 'completed'),
+                              child: const Text('Selesaikan'),
+                            )
+                          else
+                            const Text(
+                              'Lihat detail',
+                              style: TextStyle(
+                                color: penjualMutedColor,
+                                fontSize: 12,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String _statusLabel(String status) {
+  return switch (status) {
+    'pending' => 'Menunggu',
+    'processing' => 'Diproses',
+    'shipped' => 'Dikirim',
+    'completed' => 'Selesai',
+    'cancelled' => 'Dibatalkan',
+    _ => status.toUpperCase(),
+  };
+}
+
+class _OrderStatusBadge extends StatelessWidget {
+  const _OrderStatusBadge({required this.status});
+
+  final String status;
+
+  @override
+  Widget build(BuildContext context) {
+    final (Color bg, Color fg) = switch (status) {
+      'pending' => (const Color(0xFFFEF3C7), const Color(0xFFB45309)),
+      'processing' => (const Color(0xFFE8EDFD), penjualPrimaryColor),
+      'shipped' => (const Color(0xFFE0F2FE), const Color(0xFF0369A1)),
+      'completed' => (const Color(0xFFDCFCE7), const Color(0xFF15803D)),
+      'cancelled' => (const Color(0xFFFEE2E2), const Color(0xFFB91C1C)),
+      _ => (const Color(0xFFF1F5F9), penjualMutedColor),
+    };
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        _statusLabel(status),
+        style: TextStyle(
+          color: fg,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+}
+
+class _DetailRow extends StatelessWidget {
+  const _DetailRow({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 110,
+            child: Text(
+              label,
+              style: const TextStyle(color: penjualMutedColor, fontSize: 13),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: const TextStyle(
+                color: penjualInkColor,
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ShipmentDialog extends StatefulWidget {
+  const _ShipmentDialog();
+
+  @override
+  State<_ShipmentDialog> createState() => _ShipmentDialogState();
+}
+
+class _ShipmentDialogState extends State<_ShipmentDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _courierCtrl = TextEditingController(text: 'JNE');
+  final _resiCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _courierCtrl.dispose();
+    _resiCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Input Pengiriman'),
+      content: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextFormField(
+              controller: _courierCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Kurir / Ekspedisi',
+                border: OutlineInputBorder(),
+              ),
+              validator: (v) =>
+                  (v ?? '').trim().isEmpty ? 'Nama kurir wajib diisi.' : null,
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _resiCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Nomor Resi',
+                border: OutlineInputBorder(),
+              ),
+              validator: (v) =>
+                  (v ?? '').trim().length < 4 ? 'Nomor resi minimal 4 karakter.' : null,
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: penjualPrimaryColor),
+          onPressed: () {
+            if (!_formKey.currentState!.validate()) return;
+            Navigator.pop(
+              context,
+              (
+                courier: _courierCtrl.text.trim(),
+                trackingNumber: _resiCtrl.text.trim(),
+              ),
+            );
+          },
+          child: const Text('Kirim Pesanan'),
+        ),
+      ],
+    );
+  }
+}
+
+class _CancelOrderDialog extends StatefulWidget {
+  const _CancelOrderDialog();
+
+  @override
+  State<_CancelOrderDialog> createState() => _CancelOrderDialogState();
+}
+
+class _CancelOrderDialogState extends State<_CancelOrderDialog> {
+  final _reasonCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _reasonCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Batalkan Pesanan'),
+      content: TextField(
+        controller: _reasonCtrl,
+        maxLines: 2,
+        decoration: const InputDecoration(
+          labelText: 'Alasan pembatalan (opsional)',
+          border: OutlineInputBorder(),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Kembali'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFFB91C1C),
+          ),
+          onPressed: () => Navigator.pop(context, _reasonCtrl.text.trim()),
+          child: const Text('Batalkan Pesanan'),
+        ),
+      ],
+    );
+  }
+}

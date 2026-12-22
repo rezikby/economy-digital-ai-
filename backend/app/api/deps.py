@@ -11,6 +11,21 @@ from app.models.user import User
 bearer_scheme = HTTPBearer()
 
 
+def _resolve_role(profile: dict) -> UserRole:
+    if profile.get("is_superadmin") is True:
+        return UserRole.SUPERADMIN
+    if "is_seller" in profile or "is_buyer" in profile:
+        if profile.get("is_seller") is True:
+            return UserRole.PENJUAL
+        if profile.get("is_buyer") is True:
+            return UserRole.PEMBELI
+
+    raw_role = profile.get("role")
+    if raw_role in {role.value for role in UserRole}:
+        return UserRole(raw_role)
+    return UserRole.PEMBELI
+
+
 def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
 ) -> User:
@@ -44,7 +59,7 @@ def get_current_user(
             "rest/v1/profiles",
             access_token=credentials.credentials,
             params={
-                "select": "id,name,email,role",
+                "select": "*",
                 "id": f"eq.{user_id}",
                 "limit": "1",
             },
@@ -61,11 +76,21 @@ def get_current_user(
         raise credentials_exception
 
     profile = profiles[0]
+    account_status = profile.get("account_status")
+    if isinstance(account_status, str) and account_status.upper() != "ACTIVE":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Akun pengguna tidak aktif",
+        )
+
+    display_name = profile.get("name") or profile.get("full_name") or ""
+    email = profile.get("email") or auth_user.get("email") or ""
+
     return User(
         id=profile["id"],
-        name=profile["name"],
-        email=profile["email"],
-        role=profile["role"],
+        name=display_name,
+        email=email,
+        role=_resolve_role(profile),
         access_token=credentials.credentials,
     )
 
