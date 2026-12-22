@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     supabase_url: str = ""
     supabase_publishable_key: str = ""
     supabase_service_role_key: str = ""
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-3.5-flash-lite"
     cors_origins: list[str] = [
         "http://localhost:5173",
         "http://127.0.0.1:5173",

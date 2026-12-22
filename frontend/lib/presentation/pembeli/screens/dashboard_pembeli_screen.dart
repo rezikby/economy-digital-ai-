@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../shared/ai_chat_sheet.dart';
 import 'ajukan_penjual_screen.dart';
 import 'cari_produk_screen.dart';
 import 'penawaran_masuk_screen.dart';
@@ -98,6 +99,25 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
             onPressed: _isLoggingOut ? null : _logout,
           ),
         ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        backgroundColor: _primary,
+        foregroundColor: Colors.white,
+        icon: const Icon(Icons.auto_awesome_outlined),
+        label: const Text('Tanya AI'),
+        onPressed: () => showAiAssistantBottomSheet(
+          context,
+          subtitle: 'AI Asisten Pembeli (Gemini)',
+          welcomeMessage:
+              'Halo! Saya bisa membantu mencarikan produk lokal sesuai lokasi/anggaran, '
+              'atau mengecek status pesanan dan permintaanmu.',
+          quickPrompts: const [
+            'Produk apa saja yang tersedia?',
+            'Cek status pesanan saya',
+            'Cari ikan segar',
+          ],
+          headerColor: _primary,
+        ),
       ),
       body: FutureBuilder<Map<String, dynamic>?>(
         future: _profileFuture,
