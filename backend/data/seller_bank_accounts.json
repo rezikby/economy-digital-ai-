@@ -3,5 +3,10 @@
     "bank_name": "BCA",
     "account_number": "123456789",
     "account_holder": "patihpyyt"
+  },
+  "e08f63cc-4414-4bbd-9fb6-930bac595f9a": {
+    "bank_name": "DANA",
+    "account_number": "081234567890",
+    "account_holder": "Hanz"
   }
 }
