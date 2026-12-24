@@ -1,5 +1,8 @@
+import json
 import time
+import uuid
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any
 
 from google import genai
@@ -11,6 +14,12 @@ from app.db.supabase import SupabaseAPIError, supabase_service_request
 from app.services.seller_bank import get_seller_bank_account
 
 
+_PENDING_ACTIONS_FILE = (
+    Path(__file__).resolve().parents[2] / "data" / "ai_pending_actions.json"
+)
+_ACTION_TTL_MINUTES = 15
+
+
 def _safe_service_get(resource: str, params: dict[str, str]) -> list[dict[str, Any]]:
     try:
         rows = supabase_service_request("GET", resource, params=params)
@@ -19,26 +28,481 @@ def _safe_service_get(resource: str, params: dict[str, str]) -> list[dict[str, A
         return []
 
 
+def _format_rupiah(amount: int | float) -> str:
+    value = int(round(float(amount)))
+    return f"Rp {value:,}".replace(",", ".")
+
+
 def _record_ai_audit(
     *,
     user_id: str,
     role: UserRole,
     tool_name: str,
     summary: str,
+    requires_approval: bool = False,
+    approval_status: str | None = None,
 ) -> None:
+    details: dict[str, Any] = {"summary": summary}
+    if approval_status:
+        details["approval_status"] = approval_status
+    payload: dict[str, Any] = {
+        "actor_id": user_id,
+        "actor_role": role.value,
+        "action": tool_name,
+        "details": details,
+    }
+    if requires_approval:
+        payload["requires_approval"] = True
     try:
         supabase_service_request(
             "POST",
             "rest/v1/ai_audit_logs",
-            payload={
-                "actor_id": user_id,
-                "actor_role": role.value,
-                "action": tool_name,
-                "details": {"summary": summary},
-            },
+            payload=payload,
         )
     except SupabaseAPIError:
+        # Fallback jika kolom requires_approval tidak ada di skema tabel
+        if requires_approval:
+            payload.pop("requires_approval", None)
+            try:
+                supabase_service_request(
+                    "POST",
+                    "rest/v1/ai_audit_logs",
+                    payload=payload,
+                )
+            except SupabaseAPIError:
+                pass
+
+
+def _load_pending_actions() -> dict[str, dict[str, Any]]:
+    if not _PENDING_ACTIONS_FILE.exists():
+        return {}
+    try:
+        raw = json.loads(_PENDING_ACTIONS_FILE.read_text(encoding="utf-8"))
+        if isinstance(raw, dict):
+            return raw
+    except (OSError, json.JSONDecodeError):
         pass
+    return {}
+
+
+def _save_pending_actions(data: dict[str, dict[str, Any]]) -> None:
+    _PENDING_ACTIONS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    # Bersihkan aksi lama (> 2 jam) agar file tetap ringan
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=2)
+    cleaned: dict[str, dict[str, Any]] = {}
+    for action_id, entry in data.items():
+        created_raw = str(entry.get("created_at") or "")
+        try:
+            created_dt = datetime.fromisoformat(created_raw)
+            if created_dt >= cutoff:
+                cleaned[action_id] = entry
+        except ValueError:
+            cleaned[action_id] = entry
+    _PENDING_ACTIONS_FILE.write_text(
+        json.dumps(cleaned, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+
+
+def _stage_pending_action(
+    *,
+    user_id: str,
+    user_name: str,
+    user_email: str,
+    role: UserRole,
+    tool_name: str,
+    title: str,
+    summary: str,
+    details: list[dict[str, str]],
+    payload: dict[str, Any],
+) -> dict[str, Any]:
+    now = datetime.now(timezone.utc)
+    expires_at = now + timedelta(minutes=_ACTION_TTL_MINUTES)
+    action_id = str(uuid.uuid4())
+
+    record = {
+        "id": action_id,
+        "user_id": user_id,
+        "user_name": user_name,
+        "user_email": user_email,
+        "role": role.value,
+        "tool_name": tool_name,
+        "title": title,
+        "summary": summary,
+        "details": details,
+        "payload": payload,
+        "status": "PENDING",
+        "created_at": now.isoformat(),
+        "expires_at": expires_at.isoformat(),
+    }
+
+    store = _load_pending_actions()
+    store[action_id] = record
+    _save_pending_actions(store)
+
+    _record_ai_audit(
+        user_id=user_id,
+        role=role,
+        tool_name=tool_name,
+        summary=f"[AWAITING_APPROVAL] {summary}",
+        requires_approval=True,
+        approval_status="PENDING",
+    )
+
+    return {
+        "id": action_id,
+        "tool_name": tool_name,
+        "title": title,
+        "summary": summary,
+        "details": details,
+        "status": "PENDING",
+        "expires_at": expires_at.isoformat(),
+    }
+
+
+def _execute_staged_action(record: dict[str, Any]) -> tuple[dict[str, Any], str]:
+    """Menjalankan mutasi database nyata setelah pengguna menekan tombol Setujui."""
+    tool_name = str(record.get("tool_name") or "")
+    payload = record.get("payload") or {}
+    user_id = str(record.get("user_id") or "")
+    user_name = str(record.get("user_name") or "")
+    user_email = str(record.get("user_email") or "")
+    role = UserRole(str(record.get("role") or UserRole.PEMBELI.value))
+
+    if tool_name == "buat_permintaan_produk":
+        nama_produk = str(payload.get("nama_produk") or "").strip()
+        kategori = str(payload.get("kategori") or "Lainnya").strip() or "Lainnya"
+        jumlah = int(payload.get("jumlah") or 1)
+        lokasi = str(payload.get("lokasi") or "-").strip() or "-"
+        anggaran = max(0, int(payload.get("anggaran_maksimal") or 0))
+
+        created = supabase_service_request(
+            "POST",
+            "rest/v1/buyer_requests",
+            payload={
+                "buyer_id": user_id,
+                "product_name": nama_produk,
+                "category": kategori,
+                "quantity": jumlah,
+                "location": lokasi,
+                "budget": anggaran,
+                "status": "OPEN",
+            },
+            prefer="return=representation",
+        )
+        row = created[0] if isinstance(created, list) and created else {}
+        request_id = str(row.get("id", ""))
+        _record_ai_audit(
+            user_id=user_id,
+            role=role,
+            tool_name=tool_name,
+            summary=f"Disetujui: Buat permintaan {nama_produk} ({jumlah})",
+            requires_approval=True,
+            approval_status="APPROVED",
+        )
+        msg = (
+            f"Permintaan produk '{nama_produk}' ({jumlah} unit) berhasil dibuat "
+            f"dan sekarang terbuka untuk penawaran penjual."
+        )
+        return {"ok": True, "request_id": request_id, "status": "OPEN"}, msg
+
+    if tool_name == "buat_pesanan_langsung":
+        product_id = str(payload.get("product_id") or "").strip()
+        jumlah = int(payload.get("jumlah") or 1)
+        alamat_pengiriman = str(payload.get("alamat_pengiriman") or "").strip()
+        nomor_hp = str(payload.get("nomor_hp") or "").strip()
+        catatan = str(payload.get("catatan") or "").strip()
+
+        prods = _safe_service_get(
+            "rest/v1/products",
+            {"select": "*", "id": f"eq.{product_id}", "limit": "1"},
+        )
+        if not prods:
+            raise ValueError("Produk tidak lagi ditemukan di katalog.")
+        product = prods[0]
+        stock = int(float(product.get("stock") or 0))
+        if stock < jumlah:
+            raise ValueError(f"Stok tidak mencukupi. Stok tersedia saat ini hanya {stock}.")
+
+        unit_price = int(float(product.get("price") or 0))
+        total_price = unit_price * jumlah
+        seller_id = str(product.get("seller_id") or "")
+        business_id = product.get("business_id")
+        if business_id is None and seller_id:
+            biz = _safe_service_get(
+                "rest/v1/businesses",
+                {"select": "id", "owner_id": f"eq.{seller_id}", "limit": "1"},
+            )
+            if biz:
+                business_id = biz[0].get("id")
+
+        product_name = str(product.get("name") or "Produk")
+        unit = str(product.get("unit") or "pcs").strip() or "pcs"
+        shipping_address = f"{alamat_pengiriman} (HP: {nomor_hp})"
+
+        offer_id: str | None = None
+        if business_id is not None:
+            created_offers = supabase_service_request(
+                "POST",
+                "rest/v1/offers",
+                payload={
+                    "product_id": product["id"],
+                    "business_id": str(business_id),
+                    "buyer_id": user_id,
+                    "product_name": product_name,
+                    "unit": unit,
+                    "quantity": jumlah,
+                    "unit_price": unit_price,
+                    "shipping_cost": 0,
+                    "total_price": total_price,
+                    "status": "ACCEPTED",
+                    "responded_at": datetime.now(timezone.utc).isoformat(),
+                },
+                prefer="return=representation",
+            )
+            if isinstance(created_offers, list) and created_offers:
+                offer_id = str(created_offers[0]["id"])
+
+        order_payload: dict[str, Any] = {
+            "buyer_id": user_id,
+            "seller_id": seller_id or None,
+            "buyer_name": user_name or user_email,
+            "status": "PENDING_PAYMENT",
+            "product_id": product["id"],
+            "product_name": product_name,
+            "unit": unit,
+            "quantity": jumlah,
+            "unit_price": unit_price,
+            "shipping_cost": 0,
+            "total": total_price,
+            "total_amount": total_price,
+            "shipping_address": shipping_address,
+            "notes": catatan,
+        }
+        if business_id is not None:
+            order_payload["business_id"] = str(business_id)
+        if offer_id is not None:
+            order_payload["offer_id"] = offer_id
+
+        created_orders = supabase_service_request(
+            "POST",
+            "rest/v1/orders",
+            payload=order_payload,
+            prefer="return=representation",
+        )
+        order_row = (
+            created_orders[0]
+            if isinstance(created_orders, list) and created_orders
+            else {}
+        )
+        order_id = str(order_row.get("id", ""))
+        _record_ai_audit(
+            user_id=user_id,
+            role=role,
+            tool_name=tool_name,
+            summary=f"Disetujui: Buat pesanan {product_name} ({jumlah} {unit}) total Rp{total_price}",
+            requires_approval=True,
+            approval_status="APPROVED",
+        )
+        bank = get_seller_bank_account(seller_id) if seller_id else {}
+        bank_info = ""
+        if bank and bank.get("account_number"):
+            bank_info = (
+                f"\nRekening Penjual: {bank.get('bank_name', '-')} "
+                f"{bank.get('account_number')} a.n. {bank.get('account_holder', '-')}"
+            )
+        msg = (
+            f"Pesanan '{product_name}' ({jumlah} {unit}) berhasil dibuat!\n"
+            f"Total: {_format_rupiah(total_price)}{bank_info}\n"
+            "Silakan buka menu Pesanan Saya untuk upload bukti transfer."
+        )
+        return {
+            "ok": True,
+            "order_id": order_id,
+            "product_name": product_name,
+            "quantity": jumlah,
+            "unit": unit,
+            "total": total_price,
+            "status": "PENDING_PAYMENT",
+            "rekening_penjual": bank,
+        }, msg
+
+    if tool_name == "kirim_penawaran_ke_pembeli":
+        request_id = str(payload.get("request_id") or "").strip()
+        harga_satuan = int(payload.get("harga_satuan") or 0)
+        jumlah = int(payload.get("jumlah") or 1)
+        pesan = str(payload.get("pesan") or "").strip()
+        resolved_product_id = payload.get("product_id") or None
+
+        expires_at = (datetime.now(timezone.utc) + timedelta(minutes=5)).isoformat()
+        created = supabase_service_request(
+            "POST",
+            "rest/v1/seller_offers",
+            payload={
+                "request_id": request_id,
+                "seller_id": user_id,
+                "product_id": resolved_product_id,
+                "offered_price": harga_satuan,
+                "offered_quantity": jumlah,
+                "message": pesan,
+                "status": "PENDING",
+                "expires_at": expires_at,
+            },
+            prefer="return=representation",
+        )
+        row = created[0] if isinstance(created, list) and created else {}
+        offer_id = str(row.get("id", ""))
+        _record_ai_audit(
+            user_id=user_id,
+            role=role,
+            tool_name=tool_name,
+            summary=f"Disetujui: Kirim penawaran Rp{harga_satuan} x {jumlah} untuk request {request_id}",
+            requires_approval=True,
+            approval_status="APPROVED",
+        )
+        msg = (
+            f"Penawaran sebesar {_format_rupiah(harga_satuan)} x {jumlah} berhasil dikirim ke pembeli "
+            "(berlaku 5 menit)."
+        )
+        return {
+            "ok": True,
+            "offer_id": offer_id,
+            "status": "PENDING",
+            "expires_in_minutes": 5,
+        }, msg
+
+    if tool_name == "ubah_stok_produk":
+        product_id = str(payload.get("product_id") or "").strip()
+        stok_baru = int(payload.get("stok_baru") or 0)
+        product_name = str(payload.get("product_name") or "Produk")
+        unit = str(payload.get("unit") or "pcs")
+
+        supabase_service_request(
+            "PATCH",
+            "rest/v1/products",
+            params={"id": f"eq.{product_id}", "seller_id": f"eq.{user_id}"},
+            payload={"stock": stok_baru},
+        )
+        _record_ai_audit(
+            user_id=user_id,
+            role=role,
+            tool_name=tool_name,
+            summary=f"Disetujui: Ubah stok {product_name} menjadi {stok_baru}",
+            requires_approval=True,
+            approval_status="APPROVED",
+        )
+        msg = f"Stok produk '{product_name}' berhasil diperbarui menjadi {stok_baru} {unit}."
+        return {"ok": True, "product_name": product_name, "stock": stok_baru}, msg
+
+    if tool_name == "proses_pengajuan_seller":
+        application_id = str(payload.get("application_id") or "").strip()
+        new_status = str(payload.get("new_status") or "").strip().upper()
+
+        updated = supabase_service_request(
+            "PATCH",
+            "rest/v1/seller_applications",
+            params={"id": f"eq.{application_id}"},
+            payload={"status": new_status},
+            prefer="return=representation",
+        )
+        if not isinstance(updated, list) or not updated:
+            raise ValueError("Pengajuan seller tidak ditemukan.")
+        applicant_id = updated[0].get("user_id")
+        business_name = str(updated[0].get("business_name") or "Usaha")
+        if new_status == "APPROVED" and applicant_id:
+            supabase_service_request(
+                "PATCH",
+                "rest/v1/profiles",
+                params={"id": f"eq.{applicant_id}"},
+                payload={"is_seller": True},
+            )
+        _record_ai_audit(
+            user_id=user_id,
+            role=role,
+            tool_name=tool_name,
+            summary=f"Disetujui: Pengajuan {application_id} ({business_name}) -> {new_status}",
+            requires_approval=True,
+            approval_status="APPROVED",
+        )
+        status_label = "DISETUJUI (APPROVED)" if new_status == "APPROVED" else "DITOLAK (REJECTED)"
+        msg = f"Pengajuan penjual '{business_name}' berhasil diproses menjadi {status_label}."
+        return {
+            "ok": True,
+            "application_id": application_id,
+            "status": new_status,
+            "business_name": business_name,
+        }, msg
+
+    raise ValueError(f"Jenis aksi '{tool_name}' tidak dikenali.")
+
+
+def resolve_ai_action(
+    *,
+    action_id: str,
+    decision: str,
+    user_id: str,
+    role: UserRole,
+) -> dict[str, Any]:
+    store = _load_pending_actions()
+    record = store.get(action_id)
+    if not record:
+        raise LookupError("Aksi persetujuan tidak ditemukan atau sudah kedaluwarsa.")
+
+    if str(record.get("user_id")) != user_id or str(record.get("role")) != role.value:
+        raise PermissionError("Anda tidak berhak memproses aksi milik pengguna lain.")
+
+    current_status = str(record.get("status") or "PENDING").upper()
+    if current_status != "PENDING":
+        raise ValueError(f"Aksi ini sudah diproses sebelumnya (status: {current_status}).")
+
+    expires_raw = str(record.get("expires_at") or "")
+    try:
+        if datetime.now(timezone.utc) > datetime.fromisoformat(expires_raw):
+            record["status"] = "EXPIRED"
+            store[action_id] = record
+            _save_pending_actions(store)
+            raise ValueError("Batas waktu persetujuan aksi ini sudah habis. Silakan minta AI menyiapkan ulang.")
+    except ValueError as exc:
+        if "Batas waktu" in str(exc):
+            raise
+
+    dec = decision.strip().lower()
+    if dec == "reject":
+        record["status"] = "REJECTED"
+        record["resolved_at"] = datetime.now(timezone.utc).isoformat()
+        store[action_id] = record
+        _save_pending_actions(store)
+        _record_ai_audit(
+            user_id=user_id,
+            role=role,
+            tool_name=str(record.get("tool_name") or "unknown"),
+            summary=f"[REJECTED_BY_USER] {record.get('summary')}",
+            requires_approval=True,
+            approval_status="REJECTED",
+        )
+        return {
+            "ok": True,
+            "action_id": action_id,
+            "status": "REJECTED",
+            "message": "Aksi dibatalkan oleh pengguna. Tidak ada perubahan pada database.",
+        }
+
+    if dec != "approve":
+        raise ValueError("Keputusan harus 'approve' atau 'reject'.")
+
+    result, message = _execute_staged_action(record)
+    record["status"] = "APPROVED"
+    record["resolved_at"] = datetime.now(timezone.utc).isoformat()
+    store[action_id] = record
+    _save_pending_actions(store)
+
+    return {
+        "ok": True,
+        "action_id": action_id,
+        "status": "APPROVED",
+        "message": message,
+        "result": result,
+    }
 
 
 def run_ai_chat(
@@ -56,9 +520,10 @@ def run_ai_chat(
         )
 
     tools_used: list[str] = []
+    pending_actions: list[dict[str, Any]] = []
 
     # ------------------------------------------------------------------
-    # Tools khusus PEMBELI (hanya baca, user_id dikunci dari token login)
+    # Tools khusus PEMBELI (user_id dikunci dari token login)
     # ------------------------------------------------------------------
     def cari_produk(
         kata_kunci: str = "",
@@ -161,37 +626,48 @@ def run_ai_chat(
         lokasi: str = "",
         anggaran_maksimal: int = 0,
     ) -> dict[str, Any]:
-        """Membuat permintaan produk baru di tabel buyer_requests untuk pembeli yang sedang login."""
+        """Menyiapkan draft permintaan produk baru di tabel buyer_requests yang memerlukan persetujuan pengguna (Human-in-the-Loop) sebelum disimpan."""
         tools_used.append("buat_permintaan_produk")
         if not nama_produk.strip():
             return {"ok": False, "error": "Nama produk wajib diisi."}
         if jumlah < 1:
             return {"ok": False, "error": "Jumlah minimal 1."}
-        try:
-            created = supabase_service_request(
-                "POST",
-                "rest/v1/buyer_requests",
-                payload={
-                    "buyer_id": user_id,
-                    "product_name": nama_produk.strip(),
-                    "category": kategori.strip() or "Lainnya",
-                    "quantity": jumlah,
-                    "location": lokasi.strip() or "-",
-                    "budget": max(0, anggaran_maksimal),
-                    "status": "OPEN",
+
+        staged = _stage_pending_action(
+            user_id=user_id,
+            user_name=user_name,
+            user_email=user_email,
+            role=role,
+            tool_name="buat_permintaan_produk",
+            title="Konfirmasi Permintaan Produk",
+            summary=f"Buat permintaan '{nama_produk.strip()}' sebanyak {jumlah} unit.",
+            details=[
+                {"label": "Produk", "value": nama_produk.strip()},
+                {"label": "Kategori", "value": kategori.strip() or "Lainnya"},
+                {"label": "Jumlah", "value": str(jumlah)},
+                {"label": "Lokasi", "value": lokasi.strip() or "-"},
+                {
+                    "label": "Anggaran Maksimal",
+                    "value": _format_rupiah(max(0, anggaran_maksimal))
+                    if anggaran_maksimal > 0
+                    else "Fleksibel",
                 },
-                prefer="return=representation",
-            )
-            _record_ai_audit(
-                user_id=user_id,
-                role=role,
-                tool_name="buat_permintaan_produk",
-                summary=f"Buat permintaan {nama_produk} ({jumlah})",
-            )
-            row = created[0] if isinstance(created, list) and created else {}
-            return {"ok": True, "request_id": str(row.get("id", "")), "status": "OPEN"}
-        except SupabaseAPIError as exc:
-            return {"ok": False, "error": str(exc)}
+            ],
+            payload={
+                "nama_produk": nama_produk.strip(),
+                "kategori": kategori.strip() or "Lainnya",
+                "jumlah": jumlah,
+                "lokasi": lokasi.strip() or "-",
+                "anggaran_maksimal": max(0, anggaran_maksimal),
+            },
+        )
+        pending_actions.append(staged)
+        return {
+            "ok": True,
+            "requires_approval": True,
+            "action_id": staged["id"],
+            "message": "Draft permintaan produk sudah disiapkan dan menunggu persetujuan pengguna lewat tombol Setujui / Tolak.",
+        }
 
     def buat_pesanan_langsung(
         product_id: str,
@@ -200,7 +676,7 @@ def run_ai_chat(
         nomor_hp: str,
         catatan: str = "",
     ) -> dict[str, Any]:
-        """Membuat pesanan baru di tabel orders setelah memvalidasi stok produk. Wajib minta alamat_pengiriman dan nomor_hp dulu jika pembeli belum menyebutkannya."""
+        """Menyiapkan draft pesanan baru di tabel orders setelah memvalidasi stok produk. Memerlukan persetujuan pengguna (Human-in-the-Loop) sebelum dieksekusi permanen. Wajib minta alamat_pengiriman dan nomor_hp dulu jika pembeli belum menyebutkannya."""
         tools_used.append("buat_pesanan_langsung")
         if jumlah < 1:
             return {"ok": False, "error": "Jumlah pembelian minimal 1."}
@@ -227,98 +703,48 @@ def run_ai_chat(
 
         unit_price = int(float(product.get("price") or 0))
         total_price = unit_price * jumlah
-        seller_id = str(product.get("seller_id") or "")
-        business_id = product.get("business_id")
-        if business_id is None and seller_id:
-            biz = _safe_service_get(
-                "rest/v1/businesses",
-                {"select": "id", "owner_id": f"eq.{seller_id}", "limit": "1"},
-            )
-            if biz:
-                business_id = biz[0].get("id")
-
         product_name = str(product.get("name") or "Produk")
         unit = str(product.get("unit") or "pcs").strip() or "pcs"
-        shipping_address = f"{alamat_pengiriman.strip()} (HP: {nomor_hp.strip()})"
 
-        offer_id: str | None = None
-        if business_id is not None:
-            try:
-                created_offers = supabase_service_request(
-                    "POST",
-                    "rest/v1/offers",
-                    payload={
-                        "product_id": product["id"],
-                        "business_id": str(business_id),
-                        "buyer_id": user_id,
-                        "product_name": product_name,
-                        "unit": unit,
-                        "quantity": jumlah,
-                        "unit_price": unit_price,
-                        "shipping_cost": 0,
-                        "total_price": total_price,
-                        "status": "ACCEPTED",
-                        "responded_at": datetime.now(timezone.utc).isoformat(),
-                    },
-                    prefer="return=representation",
-                )
-                if isinstance(created_offers, list) and created_offers:
-                    offer_id = str(created_offers[0]["id"])
-            except SupabaseAPIError as exc:
-                return {"ok": False, "error": f"Gagal menyiapkan offer: {exc}"}
+        details = [
+            {"label": "Produk", "value": product_name},
+            {"label": "Jumlah", "value": f"{jumlah} {unit}"},
+            {"label": "Harga Satuan", "value": _format_rupiah(unit_price)},
+            {"label": "Total Bayar", "value": _format_rupiah(total_price)},
+            {"label": "Alamat", "value": alamat_pengiriman.strip()},
+            {"label": "No. HP", "value": nomor_hp.strip()},
+        ]
+        if catatan.strip():
+            details.append({"label": "Catatan", "value": catatan.strip()})
 
-        order_payload: dict[str, Any] = {
-            "buyer_id": user_id,
-            "seller_id": seller_id or None,
-            "buyer_name": user_name or user_email,
-            "status": "PENDING_PAYMENT",
-            "product_id": product["id"],
+        staged = _stage_pending_action(
+            user_id=user_id,
+            user_name=user_name,
+            user_email=user_email,
+            role=role,
+            tool_name="buat_pesanan_langsung",
+            title="Konfirmasi Pembuatan Pesanan",
+            summary=f"Buat pesanan {product_name} ({jumlah} {unit}) senilai {_format_rupiah(total_price)}.",
+            details=details,
+            payload={
+                "product_id": str(product["id"]),
+                "jumlah": jumlah,
+                "alamat_pengiriman": alamat_pengiriman.strip(),
+                "nomor_hp": nomor_hp.strip(),
+                "catatan": catatan.strip(),
+            },
+        )
+        pending_actions.append(staged)
+        return {
+            "ok": True,
+            "requires_approval": True,
+            "action_id": staged["id"],
             "product_name": product_name,
-            "unit": unit,
             "quantity": jumlah,
-            "unit_price": unit_price,
-            "shipping_cost": 0,
+            "unit": unit,
             "total": total_price,
-            "total_amount": total_price,
-            "shipping_address": shipping_address,
-            "notes": catatan.strip(),
+            "message": "Draft pesanan sudah disiapkan dan menunggu persetujuan pengguna lewat tombol Setujui / Tolak.",
         }
-        if business_id is not None:
-            order_payload["business_id"] = str(business_id)
-        if offer_id is not None:
-            order_payload["offer_id"] = offer_id
-
-        try:
-            created_orders = supabase_service_request(
-                "POST",
-                "rest/v1/orders",
-                payload=order_payload,
-                prefer="return=representation",
-            )
-            order_row = (
-                created_orders[0]
-                if isinstance(created_orders, list) and created_orders
-                else {}
-            )
-            _record_ai_audit(
-                user_id=user_id,
-                role=role,
-                tool_name="buat_pesanan_langsung",
-                summary=f"Buat pesanan {product_name} ({jumlah} {unit}) total Rp{total_price}",
-            )
-            bank = get_seller_bank_account(seller_id) if seller_id else {}
-            return {
-                "ok": True,
-                "order_id": str(order_row.get("id", "")),
-                "product_name": product_name,
-                "quantity": jumlah,
-                "unit": unit,
-                "total": total_price,
-                "status": "PENDING_PAYMENT",
-                "rekening_penjual": bank,
-            }
-        except SupabaseAPIError as exc:
-            return {"ok": False, "error": f"Gagal membuat pesanan: {exc}"}
 
     # ------------------------------------------------------------------
     # Tools khusus PENJUAL (dibatasi ke produk & pesanan milik seller ini)
@@ -404,7 +830,7 @@ def run_ai_chat(
         pesan: str = "",
         product_id: str = "",
     ) -> dict[str, Any]:
-        """Mengirim penawaran harga (timer 5 menit) ke permintaan pembeli (seller_offers). Memvalidasi harga tidak di bawah harga minimum produk."""
+        """Menyiapkan draft penawaran harga (timer 5 menit) ke permintaan pembeli. Memvalidasi harga minimum dan memerlukan persetujuan penjual (Human-in-the-Loop) sebelum dikirim."""
         tools_used.append("kirim_penawaran_ke_pembeli")
         if harga_satuan <= 0 or jumlah < 1:
             return {"ok": False, "error": "Harga satuan harus > 0 dan jumlah minimal 1."}
@@ -439,48 +865,52 @@ def run_ai_chat(
                 }
             resolved_product_id = str(prods[0]["id"])
 
-        expires_at = (datetime.now(timezone.utc) + timedelta(minutes=5)).isoformat()
-        try:
-            created = supabase_service_request(
-                "POST",
-                "rest/v1/seller_offers",
-                payload={
-                    "request_id": request_id.strip(),
-                    "seller_id": user_id,
-                    "product_id": resolved_product_id,
-                    "offered_price": harga_satuan,
-                    "offered_quantity": jumlah,
-                    "message": pesan.strip(),
-                    "status": "PENDING",
-                    "expires_at": expires_at,
-                },
-                prefer="return=representation",
-            )
-            row = created[0] if isinstance(created, list) and created else {}
-            _record_ai_audit(
-                user_id=user_id,
-                role=role,
-                tool_name="kirim_penawaran_ke_pembeli",
-                summary=f"Kirim penawaran Rp{harga_satuan} x {jumlah} untuk request {request_id}",
-            )
-            return {
-                "ok": True,
-                "offer_id": str(row.get("id", "")),
-                "status": "PENDING",
-                "expires_in_minutes": 5,
-            }
-        except SupabaseAPIError as exc:
-            return {"ok": False, "error": str(exc)}
+        req_name = str(reqs[0].get("product_name") or "Permintaan Pembeli")
+        total_offer = harga_satuan * jumlah
+        details = [
+            {"label": "Permintaan", "value": req_name},
+            {"label": "Harga Satuan", "value": _format_rupiah(harga_satuan)},
+            {"label": "Jumlah", "value": str(jumlah)},
+            {"label": "Total Penawaran", "value": _format_rupiah(total_offer)},
+            {"label": "Masa Berlaku", "value": "5 menit"},
+        ]
+        if pesan.strip():
+            details.append({"label": "Pesan", "value": pesan.strip()})
+
+        staged = _stage_pending_action(
+            user_id=user_id,
+            user_name=user_name,
+            user_email=user_email,
+            role=role,
+            tool_name="kirim_penawaran_ke_pembeli",
+            title="Konfirmasi Kirim Penawaran",
+            summary=f"Kirim penawaran {_format_rupiah(harga_satuan)} x {jumlah} untuk '{req_name}'.",
+            details=details,
+            payload={
+                "request_id": request_id.strip(),
+                "harga_satuan": harga_satuan,
+                "jumlah": jumlah,
+                "pesan": pesan.strip(),
+                "product_id": resolved_product_id,
+            },
+        )
+        pending_actions.append(staged)
+        return {
+            "ok": True,
+            "requires_approval": True,
+            "action_id": staged["id"],
+            "message": "Draft penawaran sudah disiapkan dan menunggu persetujuan penjual lewat tombol Setujui / Tolak.",
+        }
 
     def ubah_stok_produk(product_id: str, stok_baru: int) -> dict[str, Any]:
-        """Mengubah jumlah stok produk milik toko penjual yang sedang login."""
+        """Menyiapkan draft perubahan jumlah stok produk milik toko penjual. Memerlukan persetujuan penjual (Human-in-the-Loop) sebelum disimpan."""
         tools_used.append("ubah_stok_produk")
         if stok_baru < 0:
             return {"ok": False, "error": "Stok tidak boleh negatif."}
         prods = _safe_service_get(
             "rest/v1/products",
             {
-                "select": "id,name,seller_id",
+                "select": "id,name,stock,unit,seller_id",
                 "id": f"eq.{product_id.strip()}",
                 "seller_id": f"eq.{user_id}",
                 "limit": "1",
@@ -488,22 +918,42 @@ def run_ai_chat(
         )
         if not prods:
             return {"ok": False, "error": "Produk tidak ditemukan atau bukan milik toko Anda."}
-        try:
-            supabase_service_request(
-                "PATCH",
-                "rest/v1/products",
-                params={"id": f"eq.{product_id.strip()}", "seller_id": f"eq.{user_id}"},
-                payload={"stock": stok_baru},
-            )
-            _record_ai_audit(
-                user_id=user_id,
-                role=role,
-                tool_name="ubah_stok_produk",
-                summary=f"Ubah stok {prods[0].get('name')} menjadi {stok_baru}",
-            )
-            return {"ok": True, "product_name": prods[0].get("name"), "stock": stok_baru}
-        except SupabaseAPIError as exc:
-            return {"ok": False, "error": str(exc)}
+
+        prod = prods[0]
+        product_name = str(prod.get("name") or "Produk")
+        old_stock = int(float(prod.get("stock") or 0))
+        unit = str(prod.get("unit") or "pcs")
+
+        staged = _stage_pending_action(
+            user_id=user_id,
+            user_name=user_name,
+            user_email=user_email,
+            role=role,
+            tool_name="ubah_stok_produk",
+            title="Konfirmasi Perubahan Stok",
+            summary=f"Ubah stok '{product_name}' dari {old_stock} menjadi {stok_baru} {unit}.",
+            details=[
+                {"label": "Produk", "value": product_name},
+                {"label": "Stok Saat Ini", "value": f"{old_stock} {unit}"},
+                {"label": "Stok Baru", "value": f"{stok_baru} {unit}"},
+            ],
+            payload={
+                "product_id": str(prod["id"]),
+                "product_name": product_name,
+                "unit": unit,
+                "stok_baru": stok_baru,
+            },
+        )
+        pending_actions.append(staged)
+        return {
+            "ok": True,
+            "requires_approval": True,
+            "action_id": staged["id"],
+            "product_name": product_name,
+            "old_stock": old_stock,
+            "new_stock": stok_baru,
+            "message": "Draft perubahan stok sudah disiapkan dan menunggu persetujuan penjual lewat tombol Setujui / Tolak.",
+        }
 
     # ------------------------------------------------------------------
     # Tools khusus SUPER ADMIN
@@ -541,7 +991,7 @@ def run_ai_chat(
         return {"total": len(rows), "applications": rows}
 
     def proses_pengajuan_seller(application_id: str, keputusan: str) -> dict[str, Any]:
-        """Menyetujui (APPROVED) atau menolak (REJECTED) pengajuan penjual berdasarkan application_id. Khusus Super Admin."""
+        """Menyiapkan draft persetujuan (APPROVED) atau penolakan (REJECTED) pengajuan penjual. Memerlukan konfirmasi eksplisit Super Admin (Human-in-the-Loop) sebelum dieksekusi."""
         tools_used.append("proses_pengajuan_seller")
         dec = keputusan.strip().upper()
         if dec in {"APPROVE", "APPROVED", "SETUJUI", "TERIMA"}:
@@ -551,38 +1001,49 @@ def run_ai_chat(
         else:
             return {"ok": False, "error": "Keputusan harus APPROVED atau REJECTED."}
 
-        try:
-            updated = supabase_service_request(
-                "PATCH",
-                "rest/v1/seller_applications",
-                params={"id": f"eq.{application_id.strip()}"},
-                payload={"status": new_status},
-                prefer="return=representation",
-            )
-            if not isinstance(updated, list) or not updated:
-                return {"ok": False, "error": "Pengajuan seller tidak ditemukan."}
-            applicant_id = updated[0].get("user_id")
-            if new_status == "APPROVED" and applicant_id:
-                supabase_service_request(
-                    "PATCH",
-                    "rest/v1/profiles",
-                    params={"id": f"eq.{applicant_id}"},
-                    payload={"is_seller": True},
-                )
-            _record_ai_audit(
-                user_id=user_id,
-                role=role,
-                tool_name="proses_pengajuan_seller",
-                summary=f"Pengajuan {application_id} -> {new_status}",
-            )
-            return {
-                "ok": True,
-                "application_id": application_id,
-                "status": new_status,
-                "business_name": updated[0].get("business_name"),
-            }
-        except SupabaseAPIError as exc:
-            return {"ok": False, "error": str(exc)}
+        apps = _safe_service_get(
+            "rest/v1/seller_applications",
+            {
+                "select": "id,business_name,business_category,address,status",
+                "id": f"eq.{application_id.strip()}",
+                "limit": "1",
+            },
+        )
+        if not apps:
+            return {"ok": False, "error": "Pengajuan seller tidak ditemukan."}
+
+        app_row = apps[0]
+        business_name = str(app_row.get("business_name") or "Usaha")
+        action_label = "Setujui Pengajuan (APPROVED)" if new_status == "APPROVED" else "Tolak Pengajuan (REJECTED)"
+
+        staged = _stage_pending_action(
+            user_id=user_id,
+            user_name=user_name,
+            user_email=user_email,
+            role=role,
+            tool_name="proses_pengajuan_seller",
+            title="Konfirmasi Verifikasi Penjual",
+            summary=f"{action_label} untuk '{business_name}'.",
+            details=[
+                {"label": "Nama Usaha", "value": business_name},
+                {"label": "Kategori", "value": str(app_row.get("business_category") or "-")},
+                {"label": "Alamat", "value": str(app_row.get("address") or "-")},
+                {"label": "Keputusan", "value": new_status},
+            ],
+            payload={
+                "application_id": str(app_row["id"]),
+                "new_status": new_status,
+            },
+        )
+        pending_actions.append(staged)
+        return {
+            "ok": True,
+            "requires_approval": True,
+            "action_id": staged["id"],
+            "business_name": business_name,
+            "status": new_status,
+            "message": "Draft verifikasi penjual sudah disiapkan dan menunggu persetujuan Super Admin lewat tombol Setujui / Tolak.",
+        }
 
     # Pilih tools & instruksi sesuai role
     if role == UserRole.SUPERADMIN:
@@ -595,7 +1056,7 @@ def run_ai_chat(
         role_label = "Super Admin"
         role_hint = (
             "Kamu membantu Super Admin memantau statistik platform, memeriksa pengajuan seller pending, "
-            "dan menyetujui/menolak pengajuan seller sesuai perintah Super Admin."
+            "dan menyiapkan keputusan verifikasi seller."
         )
     elif role == UserRole.PENJUAL:
         tools = [
@@ -608,8 +1069,8 @@ def run_ai_chat(
         ]
         role_label = "Penjual"
         role_hint = (
-            "Kamu adalah AI Business Agent untuk Penjual. Kamu bisa mengecek & mengubah stok produk toko, "
-            "melihat pesanan masuk, melihat permintaan pembeli terbuka, serta mengirim penawaran (timer 5 menit) "
+            "Kamu adalah AI Business Agent untuk Penjual. Kamu bisa mengecek & menyiapkan perubahan stok produk toko, "
+            "melihat pesanan masuk, melihat permintaan pembeli terbuka, serta menyiapkan penawaran (timer 5 menit) "
             "selama harga tidak di bawah batas harga minimum penjual."
         )
     else:
@@ -623,19 +1084,21 @@ def run_ai_chat(
         role_label = "Pembeli"
         role_hint = (
             "Kamu adalah AI Assistant untuk Pembeli. Kamu bisa mencarikan produk lokal, "
-            "membuat permintaan produk baru, mengecek pesanan, DAN langsung membuatkan pesanan (checkout) "
-            "ke database! Sebelum memanggil buat_pesanan_langsung, pastikan kamu sudah tahu produk, jumlah, "
-            "alamat pengiriman, dan nomor HP pembeli (tanyakan dulu jika ada yang belum disebutkan). "
-            "Setelah pesanan berhasil dibuat, tampilkan total dan nomor rekening penjual lalu arahkan pembeli "
-            "ke menu Pesanan Saya untuk upload bukti transfer."
+            "menyiapkan permintaan produk baru, mengecek pesanan, DAN menyiapkan pesanan (checkout). "
+            "Sebelum memanggil buat_pesanan_langsung, pastikan kamu sudah tahu produk, jumlah, "
+            "alamat pengiriman, dan nomor HP pembeli (tanyakan dulu jika ada yang belum disebutkan)."
         )
 
     system_instruction = (
-        f"Kamu adalah AI Assistant resmi untuk platform Economy Digital lokal Indonesia. "
+        f"Kamu adalah AI Assistant resmi untuk platform Nusaniaga (Economy Digital lokal Indonesia). "
         f"Pengguna saat ini adalah {user_name or user_email} dengan role {role_label}. "
         f"{role_hint} "
         "Selalu gunakan tools yang tersedia untuk mengambil data nyata dari database sebelum menjawab "
         "pertanyaan tentang produk, stok, pesanan, atau statistik. "
+        "PENTING (Human-in-the-Loop): Semua aksi yang mengubah database hanya menyiapkan draft dan "
+        "mengembalikan `requires_approval: true`. Jika tool mengembalikan `requires_approval: true`, "
+        "JANGAN bilang aksi sudah selesai disimpan; jelaskan ringkas draft yang disiapkan lalu minta "
+        "pengguna menekan tombol 'Setujui & Eksekusi' atau 'Tolak' pada kartu konfirmasi di bawah pesanmu. "
         "Jawab dalam bahasa Indonesia yang ramah, ringkas, dan rapi. "
         "Jangan pernah mengarang data yang tidak ada di hasil tool."
     )
@@ -705,10 +1168,17 @@ def run_ai_chat(
 
     reply = (response.text or "").strip()
     if not reply:
-        reply = "Maaf, saya belum bisa menyusun jawaban. Coba ulangi pertanyaanmu ya."
+        if pending_actions:
+            reply = (
+                "Saya sudah menyiapkan draft aksi di bawah ini. "
+                "Silakan periksa detailnya lalu klik Setujui & Eksekusi atau Tolak."
+            )
+        else:
+            reply = "Maaf, saya belum bisa menyusun jawaban. Coba ulangi pertanyaanmu ya."
 
     return {
         "reply": reply,
         "role": role.value,
         "tools_used": list(dict.fromkeys(tools_used)),
+        "pending_actions": pending_actions,
     }

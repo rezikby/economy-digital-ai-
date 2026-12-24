@@ -42,7 +42,7 @@ class _SplashScreenState extends State<SplashScreen>
 
     _controller.forward();
 
-    _navTimer = Timer(const Duration(milliseconds: 2300), () {
+    _navTimer = Timer(const Duration(seconds: 5), () {
       if (!mounted) return;
       Navigator.of(context).pushReplacement(
         PageRouteBuilder<void>(
@@ -88,27 +88,10 @@ class _SplashScreenState extends State<SplashScreen>
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 24,
-                          vertical: 20,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(24),
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Color(0x142563EB),
-                              blurRadius: 28,
-                              offset: Offset(0, 12),
-                            ),
-                          ],
-                        ),
-                        child: Image.asset(
-                          'assets/images/logo_nusaniaga.jpg',
-                          width: 240,
-                          fit: BoxFit.contain,
-                        ),
+                      Image.asset(
+                        'assets/images/logo_nusaniaga.png',
+                        width: 240,
+                        fit: BoxFit.contain,
                       ),
                       const SizedBox(height: 24),
                       const Text(

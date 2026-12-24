@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 from app.api.deps import bearer_scheme, get_current_user
 from app.core.security import UserRole
 from app.db.supabase import SupabaseAPIError, supabase_request
-from app.services.ai_agent import run_ai_chat
+from app.services.ai_agent import resolve_ai_action, run_ai_chat
 
 
 router = APIRouter(prefix="/ai", tags=["ai"])
@@ -19,6 +19,10 @@ class AiHistoryItem(BaseModel):
 class AiChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
     history: list[AiHistoryItem] = Field(default_factory=list, max_length=12)
+
+
+class AiActionDecisionRequest(BaseModel):
+    decision: str = Field(pattern="^(approve|reject)$")
 
 
 def _resolve_ai_caller(
@@ -103,4 +107,40 @@ def ai_chat(
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=f"AI Assistant gagal merespons: {message}",
+        ) from exc
+
+
+@router.post("/actions/{action_id}/decision")
+def ai_action_decision(
+    action_id: str,
+    payload: AiActionDecisionRequest,
+    caller: tuple[str, str, str, UserRole] = Depends(_resolve_ai_caller),
+):
+    user_id, _user_name, _user_email, role = caller
+    try:
+        return resolve_ai_action(
+            action_id=action_id,
+            decision=payload.decision,
+            user_id=user_id,
+            role=role,
+        )
+    except LookupError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+    except PermissionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=str(exc),
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+    except SupabaseAPIError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Gagal mengeksekusi aksi ke database: {exc}",
         ) from exc

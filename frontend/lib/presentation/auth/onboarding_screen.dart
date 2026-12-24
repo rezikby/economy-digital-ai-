@@ -121,7 +121,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     children: [
                       // Logo Nusaniaga saja (diperbesar, tanpa teks tambahan)
                       Image.asset(
-                        'assets/images/logo_nusaniaga.jpg',
+                        'assets/images/logo_nusaniaga.png',
                         height: isTablet ? 52 : 44,
                         fit: BoxFit.contain,
                       ),
