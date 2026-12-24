@@ -348,52 +348,119 @@ def accept_buyer_offer(
             detail="Penawaran sudah kedaluwarsa (lewat batas waktu 5 menit).",
         )
 
-    # Tandai penawaran sebagai ACCEPTED
-    supabase_request(
-        "PATCH",
-        "rest/v1/seller_offers",
-        access_token=current_user.access_token,
-        params={"id": f"eq.{offer_id}"},
-        payload={"status": "ACCEPTED"},
-    )
-
-    # Tutup permintaan pembeli agar tidak menerima penawaran baru
-    try:
-        supabase_request(
-            "PATCH",
-            "rest/v1/buyer_requests",
-            access_token=current_user.access_token,
-            params={"id": f"eq.{buyer_request['id']}"},
-            payload={"status": "CLOSED"},
-        )
-    except SupabaseAPIError:
-        pass
-
-    # Buat pesanan baru di tabel orders
+    # Siapkan data produk, bisnis, dan entri public.offers (orders.offer_id bersifat NOT NULL)
+    seller_id = str(offer["seller_id"])
     unit_price = int(float(offer.get("offered_price") or 0))
     qty = max(1, int(float(offer.get("offered_quantity") or 1)))
     total_price = unit_price * qty
+    product_id = offer.get("product_id")
     product_name = str(buyer_request.get("product_name") or "Produk Penawaran")
+    unit = "pcs"
+    business_id: str | None = None
+
+    if product_id is not None:
+        try:
+            prod_rows = supabase_service_request(
+                "GET",
+                "rest/v1/products",
+                params={"select": "*", "id": f"eq.{product_id}", "limit": "1"},
+            )
+            if isinstance(prod_rows, list) and prod_rows:
+                p0 = prod_rows[0]
+                if p0.get("business_id") is not None:
+                    business_id = str(p0["business_id"])
+                if p0.get("unit"):
+                    unit = str(p0["unit"]).strip() or "pcs"
+                if p0.get("name"):
+                    product_name = str(p0["name"])
+        except SupabaseAPIError:
+            pass
+
+    if product_id is None:
+        try:
+            seller_prods = supabase_service_request(
+                "GET",
+                "rest/v1/products",
+                params={
+                    "select": "id,business_id,unit",
+                    "seller_id": f"eq.{seller_id}",
+                    "limit": "1",
+                },
+            )
+            if isinstance(seller_prods, list) and seller_prods:
+                product_id = seller_prods[0].get("id")
+                if business_id is None and seller_prods[0].get("business_id") is not None:
+                    business_id = str(seller_prods[0]["business_id"])
+                if seller_prods[0].get("unit"):
+                    unit = str(seller_prods[0]["unit"]).strip() or "pcs"
+        except SupabaseAPIError:
+            pass
+
+    if business_id is None:
+        try:
+            biz_rows = supabase_service_request(
+                "GET",
+                "rest/v1/businesses",
+                params={"select": "id", "owner_id": f"eq.{seller_id}", "limit": "1"},
+            )
+            if isinstance(biz_rows, list) and biz_rows:
+                business_id = str(biz_rows[0]["id"])
+        except SupabaseAPIError:
+            pass
+
     shipping_address = payload.shipping_address.strip() or str(
         buyer_request.get("location") or "-"
     )
     if payload.phone.strip():
         shipping_address = f"{shipping_address} (HP: {payload.phone.strip()})"
 
+    public_offer_id: str | None = None
+    if business_id is not None and product_id is not None:
+        try:
+            created_offers = supabase_service_request(
+                "POST",
+                "rest/v1/offers",
+                payload={
+                    "product_id": product_id,
+                    "business_id": business_id,
+                    "buyer_id": str(current_user.id),
+                    "buyer_request_id": buyer_request["id"],
+                    "product_name": product_name,
+                    "unit": unit,
+                    "quantity": qty,
+                    "unit_price": unit_price,
+                    "shipping_cost": 0,
+                    "total_price": total_price,
+                    "status": "ACCEPTED",
+                    "responded_at": datetime.now(timezone.utc).isoformat(),
+                },
+                prefer="return=representation",
+            )
+            if isinstance(created_offers, list) and created_offers:
+                public_offer_id = str(created_offers[0]["id"])
+        except SupabaseAPIError:
+            pass
+
     order_payload_full: dict[str, Any] = {
         "buyer_id": str(current_user.id),
-        "seller_id": str(offer["seller_id"]),
+        "seller_id": seller_id,
         "buyer_name": current_user.name or current_user.email,
-        "status": "pending",
-        "total": total_price,
-        "total_amount": total_price,
-        "product_id": offer.get("product_id"),
+        "status": "PENDING_PAYMENT",
+        "product_id": product_id,
         "product_name": product_name,
+        "unit": unit,
         "quantity": qty,
         "unit_price": unit_price,
+        "shipping_cost": 0,
+        "total": total_price,
+        "total_amount": total_price,
         "shipping_address": shipping_address,
         "notes": payload.notes.strip() or offer.get("message") or "",
     }
+    if business_id is not None:
+        order_payload_full["business_id"] = business_id
+    if public_offer_id is not None:
+        order_payload_full["offer_id"] = public_offer_id
 
     created_order: dict[str, Any] | None = None
     try:
@@ -406,26 +473,32 @@ def accept_buyer_offer(
         if isinstance(created, list) and created:
             created_order = created[0]
     except SupabaseAPIError as exc:
-        if _is_missing_column_error(exc) or exc.code == "23514":
-            core_payload: dict[str, Any] = {
-                "buyer_id": str(current_user.id),
-                "seller_id": str(offer["seller_id"]),
-                "buyer_name": current_user.name or current_user.email,
-                "status": "PENDING_PAYMENT" if exc.code == "23514" else "pending",
-                "total": total_price,
-                "shipping_address": shipping_address,
-                "notes": payload.notes.strip() or "",
-            }
-            created = supabase_service_request(
-                "POST",
-                "rest/v1/orders",
-                payload=core_payload,
-                prefer="return=representation",
-            )
-            if isinstance(created, list) and created:
-                created_order = created[0]
-        else:
-            raise
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Gagal membuat pesanan dari penawaran: {exc}",
+        ) from exc
+
+    # Tandai penawaran sebagai ACCEPTED setelah pesanan berhasil dibuat
+    try:
+        supabase_service_request(
+            "PATCH",
+            "rest/v1/seller_offers",
+            params={"id": f"eq.{offer_id}"},
+            payload={"status": "ACCEPTED"},
+        )
+    except SupabaseAPIError:
+        pass
+
+    # Tutup permintaan pembeli agar tidak menerima penawaran baru
+    try:
+        supabase_service_request(
+            "PATCH",
+            "rest/v1/buyer_requests",
+            params={"id": f"eq.{buyer_request['id']}"},
+            payload={"status": "CLOSED"},
+        )
+    except SupabaseAPIError:
+        pass
 
     return {
         "status": "ACCEPTED",

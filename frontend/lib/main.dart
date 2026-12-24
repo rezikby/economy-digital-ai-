@@ -6,6 +6,7 @@ import 'auth/supabase_auth_service.dart';
 import 'presentation/auth/login_screen.dart';
 import 'presentation/auth/onboarding_screen.dart';
 import 'presentation/auth/register_screen.dart';
+import 'presentation/auth/splash_screen.dart';
 import 'presentation/pembeli/screens/dashboard_pembeli_screen.dart';
 import 'presentation/penjual/penjual_routes.dart';
 import 'presentation/penjual/repositories/penjual_repository.dart';
@@ -50,19 +51,21 @@ class EconomyDigitalApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Economy Digital',
+      title: 'Nusaniaga',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF456BE8)),
-        scaffoldBackgroundColor: const Color(0xFFF0F3F8),
+        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2563EB)),
+        scaffoldBackgroundColor: const Color(0xFFF4F7FC),
         fontFamily: 'Akatab',
       ),
       home: authService == null
           ? const OnboardingScreen()
-          : AppStartScreen(
-              authService: authService!,
-              backendApiUrl: backendApiUrl,
+          : SplashScreen(
+              nextScreen: AppStartScreen(
+                authService: authService!,
+                backendApiUrl: backendApiUrl,
+              ),
             ),
       routes: {
         '/login': (_) => const LoginScreen(),

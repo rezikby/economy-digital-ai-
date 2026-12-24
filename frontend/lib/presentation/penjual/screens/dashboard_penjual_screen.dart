@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../shared/ai_chat_sheet.dart';
 import '../penjual_routes.dart';
 import '../repositories/penjual_repository.dart';
 import '../widgets/penjual_state_widgets.dart';
@@ -393,6 +394,25 @@ class _DashboardPenjualScreenState extends State<DashboardPenjualScreen> {
             ],
           ),
           body: _buildBody(snapshot),
+          floatingActionButton: FloatingActionButton.extended(
+            backgroundColor: _primary,
+            foregroundColor: Colors.white,
+            icon: const Icon(Icons.auto_awesome_outlined),
+            label: const Text('AI Bisnis'),
+            onPressed: () => showAiAssistantBottomSheet(
+              context,
+              subtitle: 'AI Business Agent Penjual (Gemini)',
+              welcomeMessage:
+                  'Halo Penjual! Saya bisa membantu cek stok produk tokomu, '
+                  'pesanan masuk, dan permintaan pembeli yang cocok.',
+              quickPrompts: const [
+                'Cek stok produk toko saya',
+                'Ada pesanan masuk apa saja?',
+                'Lihat permintaan pembeli terbuka',
+              ],
+              headerColor: _primary,
+            ),
+          ),
         );
       },
     );
