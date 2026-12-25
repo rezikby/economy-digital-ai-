@@ -8,9 +8,13 @@ import '../repositories/seller_applications_repository.dart';
 part '../views/superadmin_seller_applications_view.dart';
 
 const _sellerApplicationsPrimary = Color(0xFF003399);
+const _sellerApplicationsPrimaryLight = Color(0xFFEFF4FF);
 const _sellerApplicationsText = Color(0xFF172033);
 const _sellerApplicationsSecondary = Color(0xFF64748B);
 const _sellerApplicationsSurface = Color(0xFFF2F6FF);
+const _sellerApplicationsBorder = Color(0xFFE5EAF3);
+const _sellerApplicationsDanger = Color(0xFFCE3434);
+const _sellerApplicationsDangerLight = Color(0xFFFEF3F2);
 
 class SuperAdminSellerApplicationsScreen extends StatefulWidget {
   const SuperAdminSellerApplicationsScreen({

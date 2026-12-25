@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../repositories/seller_applications_repository.dart';
@@ -14,28 +16,49 @@ class SellerApplicationsController extends ChangeNotifier {
   String? errorMessage;
   int offset = 0;
   int _requestId = 0;
+  bool _isAutoRefreshing = false;
   bool isLoading = true;
   bool isReviewing = false;
   bool isDeleting = false;
   bool _disposed = false;
+  Timer? _autoRefreshTimer;
 
   void initialize() {
     loadApplications();
+    _autoRefreshTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (!isLoading &&
+          !isDeleting &&
+          !isReviewing &&
+          !_isAutoRefreshing) {
+        loadApplications(silent: true);
+      }
+    });
   }
 
-  Future<void> loadApplications({int? nextOffset}) async {
+  Future<void> loadApplications({int? nextOffset, bool silent = false}) async {
     if (nextOffset != null && nextOffset != offset) {
       selectedApplicationIds.clear();
       offset = nextOffset;
     }
     final requestId = ++_requestId;
-    isLoading = true;
-    errorMessage = null;
-    _notify();
+    if (silent) {
+      _isAutoRefreshing = true;
+    } else {
+      isLoading = true;
+      errorMessage = null;
+      _notify();
+    }
     try {
       final result = await repository.fetch(offset: offset, limit: pageSize);
       if (_disposed || requestId != _requestId) return;
       page = result;
+      errorMessage = null;
+      if (silent) {
+        final visibleIds = result.items
+            .map((application) => application.id)
+            .toSet();
+        selectedApplicationIds.removeWhere((id) => !visibleIds.contains(id));
+      }
       _notify();
     } on SellerApplicationsApiException catch (error) {
       if (!_disposed && requestId == _requestId) {
@@ -48,7 +71,8 @@ class SellerApplicationsController extends ChangeNotifier {
         _notify();
       }
     } finally {
-      if (!_disposed && requestId == _requestId) {
+      if (silent) _isAutoRefreshing = false;
+      if (!_disposed && requestId == _requestId && !silent) {
         isLoading = false;
         _notify();
       }
@@ -146,6 +170,7 @@ class SellerApplicationsController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _autoRefreshTimer?.cancel();
     super.dispose();
   }
 }

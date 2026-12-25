@@ -5,7 +5,33 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('silently refreshes users every three seconds without a button', (
+  testWidgets('keeps the users toolbar usable on a narrow screen', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(720, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SuperAdminUsersScreen(
+            backendApiUrl: 'http://localhost:8000',
+            accessTokenProvider: () => 'admin-token',
+            repository: _FakeAdminUsersRepository(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Ekspor CSV'), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
+  });
+
+  testWidgets('silently refreshes users every five seconds without a button', (
     WidgetTester tester,
   ) async {
     tester.view.physicalSize = const Size(1600, 1200);
@@ -32,7 +58,7 @@ void main() {
     expect(find.byIcon(Icons.refresh), findsNothing);
     expect(find.byType(LinearProgressIndicator), findsNothing);
 
-    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
 
     expect(repository.fetchCalls, 2);
@@ -140,6 +166,43 @@ void main() {
     expect(find.text('BS'), findsWidgets);
   });
 
+  testWidgets('shows seller profile with business and product details', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(1600, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repository = _FakeAdminUsersRepository();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SuperAdminUsersScreen(
+            backendApiUrl: 'http://localhost:8000',
+            accessTokenProvider: () => 'admin-token',
+            repository: repository,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Detail akun').last);
+    await tester.pumpAndSettle();
+
+    expect(repository.requestedDetailIds, ['seller-id']);
+    expect(find.text('Informasi akun (profiles)'), findsOneWidget);
+    expect(find.text('Seller Sample'), findsWidgets);
+    expect(find.text('Bisnis (1)'), findsOneWidget);
+    expect(find.text('Produk (1)'), findsOneWidget);
+    expect(find.text('Toko Seller Sample'), findsNWidgets(2));
+    expect(find.text('Beras Premium'), findsOneWidget);
+    await tester.tap(find.text('Beras Premium'));
+    await tester.pumpAndSettle();
+    expect(find.text('Area distribusi'), findsOneWidget);
+    expect(find.text('Kota A, Kota B'), findsOneWidget);
+  });
+
   testWidgets('changes a seller role to buyer from the edit form', (
     WidgetTester tester,
   ) async {
@@ -239,6 +302,7 @@ class _FakeAdminUsersRepository extends AdminUsersRepository {
   final requestedCreatedAfter = <DateTime?>[];
   final requestedLimits = <int>[];
   final requestedOffsets = <int>[];
+  final requestedDetailIds = <String>[];
   final deletedIds = <String>[];
   final updatedUserIds = <String>[];
   final updatedRoles = <String>[];
@@ -266,6 +330,94 @@ class _FakeAdminUsersRepository extends AdminUsersRepository {
       limit: limit,
       offset: offset,
     );
+  }
+
+  @override
+  Future<AdminUserDetails> fetchDetails(String userId) async {
+    requestedDetailIds.add(userId);
+    return AdminUserDetails.fromJson({
+      'profile': {
+        'id': userId,
+        'full_name': 'Seller Sample',
+        'name': 'Seller Sample',
+        'email': 'seller@example.com',
+        'phone': '08123456789',
+        'avatar_url': null,
+        'account_status': 'ACTIVE',
+        'is_buyer': false,
+        'is_seller': true,
+        'is_superadmin': false,
+        'role': 'penjual',
+        'created_at': '2025-01-02T00:00:00Z',
+        'updated_at': '2025-01-02T00:00:00Z',
+      },
+      'businesses': [
+        {
+          'id': 'business-id',
+          'owner_id': userId,
+          'name': 'Toko Seller Sample',
+          'business_category': 'Pertanian',
+          'address': 'Kota A',
+          'phone': '08123456789',
+          'description': 'Toko pertanian',
+          'photo_url': null,
+          'status': 'ACTIVE',
+          'created_at': '2025-01-02T00:00:00Z',
+          'updated_at': '2025-01-02T00:00:00Z',
+        },
+      ],
+      'seller_applications': [
+        {
+          'id': 'application-id',
+          'user_id': userId,
+          'business_name': 'Toko Seller Sample',
+          'business_category': 'Pertanian',
+          'status': 'APPROVED',
+        },
+      ],
+      'products': {
+        'items': [
+          {
+            'id': 'product-id',
+            'business_id': 'business-id',
+            'seller_id': userId,
+            'name': 'Beras Premium',
+            'description': 'Beras kualitas premium',
+            'quality': 'Premium',
+            'unit': 'kg',
+            'price': 12000,
+            'min_price': 10000,
+            'location': 'Kota A',
+            'distribution_area': ['Kota A', 'Kota B'],
+            'photo_urls': [],
+            'status': 'ACTIVE',
+            'created_at': '2025-01-02T00:00:00Z',
+            'updated_at': '2025-01-02T00:00:00Z',
+            'category': 'Beras',
+            'stock': 25,
+            'is_active': true,
+            'image_url': null,
+          },
+        ],
+        'total': 1,
+        'limit': 10,
+        'offset': 0,
+      },
+      'orders': {
+        'items': [
+          {
+            'id': 'order-id',
+            'order_number': 'ORD-001',
+            'product_name': 'Beras Premium',
+            'status': 'completed',
+            'total_amount': 24000,
+          },
+        ],
+        'total': 1,
+        'limit': 10,
+        'offset': 0,
+      },
+    });
   }
 
   @override

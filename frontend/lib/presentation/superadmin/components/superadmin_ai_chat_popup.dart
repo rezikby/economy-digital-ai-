@@ -3,9 +3,16 @@ import 'package:flutter/material.dart';
 import '../../shared/ai_chat_sheet.dart';
 
 class SuperAdminAiChatPopup extends StatelessWidget {
-  const SuperAdminAiChatPopup({super.key, required this.onClose});
+  const SuperAdminAiChatPopup({
+    super.key,
+    required this.onClose,
+    this.onDragUpdate,
+    this.onResizeUpdate,
+  });
 
   final VoidCallback onClose;
+  final GestureDragUpdateCallback? onDragUpdate;
+  final GestureDragUpdateCallback? onResizeUpdate;
 
   @override
   Widget build(BuildContext context) {
@@ -21,6 +28,10 @@ class SuperAdminAiChatPopup extends StatelessWidget {
         'Lihat produk terbaru',
       ],
       headerColor: const Color(0xFF003399),
+      assistantLogoAsset: 'assets/images/logo_nusaniaga.png',
+      enableSuperAdminCommands: true,
+      onDragUpdate: onDragUpdate,
+      onResizeUpdate: onResizeUpdate,
     );
   }
 }

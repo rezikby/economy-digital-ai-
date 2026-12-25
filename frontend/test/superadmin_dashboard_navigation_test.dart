@@ -1,5 +1,6 @@
 import 'package:aplikasi_economy_digital_ai/auth/auth_service.dart';
 import 'package:aplikasi_economy_digital_ai/presentation/auth/app_start_screen.dart';
+import 'package:aplikasi_economy_digital_ai/presentation/superadmin/components/superadmin_ai_chat_popup.dart';
 import 'package:aplikasi_economy_digital_ai/presentation/superadmin/screens/superadmin_dashboard_screen.dart';
 import 'package:aplikasi_economy_digital_ai/presentation/superadmin/screens/superadmin_users_screen.dart';
 import 'package:aplikasi_economy_digital_ai/presentation/superadmin/models/admin_user.dart';
@@ -96,7 +97,7 @@ void main() {
       expect(find.byIcon(Icons.refresh), findsNothing);
       expect(find.byType(LinearProgressIndicator), findsNothing);
 
-      await tester.pump(const Duration(seconds: 3));
+      await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
 
       expect(repository.fetchCalls, 2);
@@ -107,6 +108,11 @@ void main() {
   testWidgets('opens AI chat popup from dashboard and users pages', (
     WidgetTester tester,
   ) async {
+    tester.view.physicalSize = const Size(1000, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
     await tester.pumpWidget(
       MaterialApp(
         home: AdminDashboardPage(
@@ -126,9 +132,54 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byTooltip('Buka AI Assistant'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('superadmin_ai_button_logo')),
+      findsOneWidget,
+    );
     await tester.tap(find.byTooltip('Buka AI Assistant'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Chat AI belum tersedia'), findsOneWidget);
+    expect(find.text('AI Assistant'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('superadmin_ai_chat_logo')),
+      findsOneWidget,
+    );
+
+    final chatFinder = find.byType(SuperAdminAiChatPopup);
+    final initialChatPosition = tester.getTopLeft(chatFinder);
+    await tester.dragFrom(
+      initialChatPosition + const Offset(120, 24),
+      const Offset(-100, 40),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(chatFinder).dx, lessThan(initialChatPosition.dx));
+
+    final resizeHandle = find.byTooltip('Ubah ukuran chat');
+    final initialChatSize = tester.getSize(chatFinder);
+    await tester.drag(resizeHandle, const Offset(-80, 0));
+    await tester.pumpAndSettle();
+    final expandedChatSize = tester.getSize(chatFinder);
+    expect(expandedChatSize.width, greaterThan(initialChatSize.width));
+
+    await tester.drag(resizeHandle, const Offset(50, 0));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(chatFinder).width, lessThan(expandedChatSize.width));
+
+    final sizeBeforeHeightChange = tester.getSize(chatFinder);
+    await tester.drag(resizeHandle, const Offset(0, 60));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSize(chatFinder).height,
+      lessThan(sizeBeforeHeightChange.height),
+    );
+
+    final chatInput = find.descendant(
+      of: chatFinder,
+      matching: find.byType(TextField),
+    );
+    await tester.enterText(chatInput, '/help');
+    await tester.tap(find.byTooltip('Kirim pesan'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Perintah Super Admin'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Tutup chat AI'));
     await tester.pumpAndSettle();
@@ -144,7 +195,13 @@ void main() {
     expect(find.byTooltip('Buka AI Assistant'), findsOneWidget);
     await tester.tap(find.byTooltip('Buka AI Assistant'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Chat AI belum tersedia'), findsOneWidget);
+    expect(find.text('AI Assistant'), findsOneWidget);
+    expect(find.textContaining('Perintah Super Admin'), findsOneWidget);
+
+    await tester.enterText(chatInput, '/clear');
+    await tester.tap(find.byTooltip('Kirim pesan'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Perintah Super Admin'), findsNothing);
   });
 
   testWidgets('desktop sidebar can collapse and expand', (
@@ -173,7 +230,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Digital Economy'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('superadmin_sidebar_logo')),
+      findsOneWidget,
+    );
     expect(find.byIcon(Icons.account_balance), findsNothing);
     final logoutButton = tester.widget<FilledButton>(
       find.widgetWithText(FilledButton, 'Keluar'),
@@ -195,7 +255,7 @@ void main() {
     await tester.tap(find.byTooltip('Ciutkan sidebar'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Digital Economy'), findsNothing);
+    expect(find.byKey(const ValueKey('superadmin_sidebar_logo')), findsNothing);
     expect(find.byTooltip('Perluas sidebar'), findsOneWidget);
     expect(find.byTooltip('Pengguna'), findsOneWidget);
     final compactLogoutButton = tester.widget<IconButton>(
@@ -212,7 +272,10 @@ void main() {
     );
     await tester.tap(find.byTooltip('Perluas sidebar'));
     await tester.pumpAndSettle();
-    expect(find.text('Digital Economy'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('superadmin_sidebar_logo')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('Super Admin modules are selectable instead of locked', (
@@ -239,6 +302,10 @@ void main() {
     expect(find.byIcon(Icons.lock_outline), findsNothing);
     await tester.tap(find.byIcon(Icons.menu));
     await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: find.byType(Drawer), matching: find.text('Produk')),
+      findsNothing,
+    );
     await tester.tap(
       find.descendant(of: find.byType(Drawer), matching: find.text('Pengguna')),
     );

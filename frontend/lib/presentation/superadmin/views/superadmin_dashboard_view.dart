@@ -25,6 +25,7 @@ class _AdminDashboardViewState extends State<_AdminDashboardView> {
   bool _isSidebarCollapsed = false;
   bool _isAiChatOpen = false;
   String _selectedSection = 'Dashboard';
+  Rect? _chatBounds;
 
   Future<void> _signOut() async {
     if (await widget.controller.signOut() && mounted) {
@@ -92,7 +93,20 @@ class _AdminDashboardViewState extends State<_AdminDashboardView> {
               backgroundColor: _navy,
               foregroundColor: Colors.white,
               onPressed: () => setState(() => _isAiChatOpen = true),
-              child: const Icon(Icons.auto_awesome_outlined),
+              child: Container(
+                key: const ValueKey('superadmin_ai_button_logo'),
+                width: 40,
+                height: 40,
+                padding: const EdgeInsets.all(5),
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                ),
+                child: Image.asset(
+                  'assets/images/logo_nusaniaga.png',
+                  fit: BoxFit.contain,
+                ),
+              ),
             ),
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
       body: Stack(
@@ -103,24 +117,17 @@ class _AdminDashboardViewState extends State<_AdminDashboardView> {
               Expanded(child: _buildContent(isWide)),
             ],
           ),
-          if (_isAiChatOpen)
-            Positioned.fill(
-              child: LayoutBuilder(
-                builder: (context, constraints) => Align(
-                  alignment: Alignment.bottomRight,
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: SizedBox(
-                      width: math.min(380, constraints.maxWidth - 24),
-                      height: math.min(560, constraints.maxHeight - 24),
-                      child: SuperAdminAiChatPopup(
-                        onClose: () => setState(() => _isAiChatOpen = false),
-                      ),
-                    ),
-                  ),
-                ),
+          Positioned.fill(
+            child: Visibility(
+              visible: _isAiChatOpen,
+              maintainState: true,
+              child: _DraggableAiChat(
+                initialBounds: _chatBounds,
+                onBoundsChanged: (bounds) => _chatBounds = bounds,
+                onClose: () => setState(() => _isAiChatOpen = false),
               ),
             ),
+          ),
         ],
       ),
     );
@@ -194,17 +201,164 @@ class _AdminDashboardViewState extends State<_AdminDashboardView> {
       accessTokenProvider: () => widget.authService.currentAccessToken,
       repository: widget.sellerApplicationsRepository,
     ),
-    'Produk' => const SuperAdminProductsScreen(),
     'Transaksi' => const SuperAdminTransactionsScreen(),
     'Komplain' => const SuperAdminComplaintsScreen(),
     'Monitoring AI' => const SuperAdminAiMonitoringScreen(),
     'Persetujuan AI' => const SuperAdminAiApprovalsScreen(),
     'Kebijakan AI' => const SuperAdminAiPoliciesScreen(),
-    'Audit Log' => const SuperAdminAuditLogScreen(),
+    'Audit Log' => SuperAdminAuditLogScreen(
+      backendApiUrl: widget.backendApiUrl,
+      accessTokenProvider: () => widget.authService.currentAccessToken,
+    ),
     'Kesehatan Sistem' => const SuperAdminSystemHealthScreen(),
     _ => SuperAdminModulePlaceholder(
       title: _selectedSection,
       icon: _DashboardNavigation.iconFor(_selectedSection),
     ),
   };
+}
+
+class _DraggableAiChat extends StatefulWidget {
+  const _DraggableAiChat({
+    required this.initialBounds,
+    required this.onBoundsChanged,
+    required this.onClose,
+  });
+
+  final Rect? initialBounds;
+  final ValueChanged<Rect> onBoundsChanged;
+  final VoidCallback onClose;
+
+  @override
+  State<_DraggableAiChat> createState() => _DraggableAiChatState();
+}
+
+class _DraggableAiChatState extends State<_DraggableAiChat> {
+  late final ValueNotifier<Rect> _bounds;
+  late bool _hasInitialBounds;
+  double _viewportWidth = 0;
+  double _viewportHeight = 0;
+  double _maxWidth = 380;
+  double _maxHeight = 560;
+
+  @override
+  void initState() {
+    super.initState();
+    _hasInitialBounds = widget.initialBounds != null;
+    _bounds = ValueNotifier(widget.initialBounds ?? Rect.zero);
+  }
+
+  @override
+  void dispose() {
+    _bounds.dispose();
+    super.dispose();
+  }
+
+  double _clamp(double value, double minimum, double maximum) {
+    if (maximum < minimum) return minimum;
+    return value.clamp(minimum, maximum).toDouble();
+  }
+
+  Rect _fitBounds(Rect bounds) {
+    final width = _clamp(bounds.width, math.min(280.0, _maxWidth), _maxWidth);
+    final height = _clamp(
+      bounds.height,
+      math.min(320.0, _maxHeight),
+      _maxHeight,
+    );
+    return Rect.fromLTWH(
+      _clamp(bounds.left, 12, math.max(12.0, _viewportWidth - width - 12)),
+      _clamp(bounds.top, 12, math.max(12.0, _viewportHeight - height - 12)),
+      width,
+      height,
+    );
+  }
+
+  void _move(DragUpdateDetails details) {
+    final current = _fitBounds(_bounds.value);
+    final moved = current.shift(details.delta);
+    _updateBounds(_fitBounds(moved));
+  }
+
+  void _resize(DragUpdateDetails details) {
+    final current = _fitBounds(_bounds.value);
+    final availableWidth = math.min(_maxWidth, current.right - 12);
+    final availableHeight = math.min(_maxHeight, current.bottom - 12);
+    final width = _clamp(
+      current.width - details.delta.dx,
+      math.min(280.0, availableWidth),
+      availableWidth,
+    );
+    final height = _clamp(
+      current.height - details.delta.dy,
+      math.min(320.0, availableHeight),
+      availableHeight,
+    );
+    _updateBounds(
+      Rect.fromLTRB(
+        current.right - width,
+        current.bottom - height,
+        current.right,
+        current.bottom,
+      ),
+    );
+  }
+
+  void _updateBounds(Rect bounds) {
+    _bounds.value = bounds;
+    widget.onBoundsChanged(bounds);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        _viewportWidth = constraints.maxWidth;
+        _viewportHeight = constraints.maxHeight;
+        _maxWidth = math.min(700.0, math.max(1.0, _viewportWidth - 24));
+        _maxHeight = math.min(800.0, math.max(1.0, _viewportHeight - 24));
+        if (!_hasInitialBounds) {
+          final width = math.min(380.0, _maxWidth);
+          final height = math.min(560.0, _maxHeight);
+          _bounds.value = Rect.fromLTWH(
+            math.max(12.0, _viewportWidth - width - 12),
+            math.max(12.0, _viewportHeight - height - 12),
+            width,
+            height,
+          );
+          _hasInitialBounds = true;
+        }
+
+        return Stack(
+          children: [
+            Positioned(
+              left: 0,
+              top: 0,
+              child: ValueListenableBuilder<Rect>(
+                valueListenable: _bounds,
+                child: RepaintBoundary(
+                  child: SuperAdminAiChatPopup(
+                    onClose: widget.onClose,
+                    onDragUpdate: _move,
+                    onResizeUpdate: _resize,
+                  ),
+                ),
+                builder: (context, bounds, child) {
+                  final fittedBounds = _fitBounds(bounds);
+                  return Transform.translate(
+                    offset: fittedBounds.topLeft,
+                    child: SizedBox(
+                      width: fittedBounds.width,
+                      height: fittedBounds.height,
+                      child: child,
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
 }

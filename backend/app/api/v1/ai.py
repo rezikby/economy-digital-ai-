@@ -48,7 +48,44 @@ def _resolve_ai_caller(
 
     if isinstance(auth_user, dict):
         app_meta = auth_user.get("app_metadata") or {}
-        if isinstance(app_meta, dict) and app_meta.get("role") == UserRole.SUPERADMIN.value:
+        if (
+            isinstance(app_meta, dict)
+            and app_meta.get("role") == UserRole.SUPERADMIN.value
+            and app_meta.get("status") == "active"
+        ):
+            admin_id = str(auth_user.get("id") or "")
+            try:
+                profiles = supabase_request(
+                    "GET",
+                    "rest/v1/profiles",
+                    access_token=credentials.credentials,
+                    params={
+                        "select": "account_status",
+                        "id": f"eq.{admin_id}",
+                        "limit": "1",
+                    },
+                )
+            except SupabaseAPIError as exc:
+                if exc.status_code in {401, 403}:
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail="Profil Super Admin tidak aktif atau tidak dapat diakses.",
+                    ) from exc
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail="Gagal memvalidasi profil Super Admin.",
+                ) from exc
+
+            if (
+                not isinstance(profiles, list)
+                or not profiles
+                or str(profiles[0].get("account_status") or "").upper() != "ACTIVE"
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Profil Super Admin tidak aktif atau tidak valid.",
+                )
+
             user_meta = auth_user.get("user_metadata") or {}
             name = (
                 user_meta.get("full_name")
@@ -57,13 +94,18 @@ def _resolve_ai_caller(
                 or "Super Admin"
             )
             return (
-                str(auth_user.get("id") or ""),
+                admin_id,
                 str(name),
                 str(auth_user.get("email") or ""),
                 UserRole.SUPERADMIN,
             )
 
     current_user = get_current_user(credentials)
+    if current_user.role == UserRole.SUPERADMIN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="AI Super Admin memerlukan app_metadata Super Admin aktif.",
+        )
     return (
         str(current_user.id),
         current_user.name,

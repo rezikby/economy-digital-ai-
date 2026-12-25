@@ -42,13 +42,15 @@ begin
 
     if p_decision = 'approve' then
         update public.profiles
-        set is_buyer = false,
+        set role = 'penjual',
+            is_buyer = false,
             is_seller = true,
             updated_at = now()
-        where id = application_user_id;
+        where id = application_user_id
+          and is_superadmin = false;
 
         if not found then
-            raise exception 'Seller applicant profile not found';
+            raise exception 'Seller applicant profile not found or is a superadmin';
         end if;
     end if;
 

@@ -45,17 +45,6 @@ class _SuperAdminSellerApplicationsView extends StatelessWidget {
     return trimmed == null || trimmed.isEmpty ? '—' : trimmed;
   }
 
-  String _formatSubmissionDate(dynamic value) {
-    if (value is! String) return '—';
-    final date = DateTime.tryParse(value);
-    if (date == null) return value;
-    final localDate = date.toLocal();
-    String twoDigits(int part) => part.toString().padLeft(2, '0');
-    return '${twoDigits(localDate.day)}/${twoDigits(localDate.month)}/'
-        '${localDate.year} ${twoDigits(localDate.hour)}:'
-        '${twoDigits(localDate.minute)}';
-  }
-
   String _fieldLabel(String field) => field
       .split('_')
       .map(
@@ -233,347 +222,740 @@ class _SuperAdminSellerApplicationsView extends StatelessWidget {
     final end = page == null
         ? 0
         : (page.offset + page.items.length).clamp(0, page.total);
-    final allSelected =
-        items.isNotEmpty &&
-        items.every(
-          (application) =>
-              controller.selectedApplicationIds.contains(application.id),
-        );
 
-    return Padding(
+    return Container(
+      color: _sellerApplicationsSurface,
       padding: const EdgeInsets.all(24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Pengajuan Seller',
-                      style: TextStyle(
-                        color: _sellerApplicationsText,
-                        fontSize: 24,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    SizedBox(height: 4),
-                    Text(
-                      'Daftar pengajuan toko dari tabel seller_applications.',
-                      style: TextStyle(
-                        color: _sellerApplicationsSecondary,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                tooltip: 'Muat ulang pengajuan',
-                onPressed: controller.isLoading
-                    ? null
-                    : controller.loadApplications,
-                icon: const Icon(Icons.refresh),
-              ),
-            ],
+          const Text(
+            'Pengajuan Seller',
+            style: TextStyle(
+              color: _sellerApplicationsText,
+              fontSize: 22,
+              fontWeight: FontWeight.w700,
+            ),
           ),
-          const SizedBox(height: 18),
-          if (controller.isLoading && page == null)
-            const Expanded(child: Center(child: CircularProgressIndicator()))
-          else if (controller.errorMessage != null && page == null)
-            Expanded(
-              child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      controller.errorMessage!,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: _sellerApplicationsText),
-                    ),
-                    const SizedBox(height: 12),
-                    FilledButton(
-                      onPressed: controller.isLoading
-                          ? null
-                          : controller.loadApplications,
-                      child: const Text('Coba lagi'),
-                    ),
-                  ],
-                ),
+          const SizedBox(height: 2),
+          const Text(
+            'Daftar pengajuan toko dari tabel seller_applications.',
+            style: TextStyle(color: _sellerApplicationsSecondary, fontSize: 13),
+          ),
+          const SizedBox(height: 16),
+          Expanded(
+            child: Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: _sellerApplicationsBorder),
               ),
-            )
-          else ...[
-            if (controller.isLoading) const LinearProgressIndicator(),
-            if (controller.errorMessage != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                controller.errorMessage!,
-                style: const TextStyle(color: Colors.red),
-              ),
-            ],
-            if (controller.selectedApplicationIds.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: _sellerApplicationsSurface,
-                  border: Border.all(color: const Color(0xFFE5EAF3)),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '${controller.selectedApplicationIds.length} '
-                        'pengajuan dipilih',
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                    FilledButton.icon(
-                      onPressed: controller.isDeleting || controller.isLoading
-                          ? null
-                          : () => _deleteSelectedApplications(context),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: Colors.red,
-                      ),
-                      icon: const Icon(Icons.delete_outline, size: 18),
-                      label: const Text('Hapus pilihan'),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-            Expanded(
-              child: page == null || items.isEmpty
-                  ? const Center(
-                      child: Text(
-                        'Belum ada pengajuan seller.',
-                        style: TextStyle(color: _sellerApplicationsSecondary),
-                      ),
-                    )
-                  : SingleChildScrollView(
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: DataTable(
-                          headingRowColor: const WidgetStatePropertyAll(
-                            _sellerApplicationsSurface,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                    child: Row(
+                      children: [
+                        _ApplicationsToolButton(
+                          icon: Icons.delete_outline,
+                          label: 'Hapus pilihan',
+                          color: _sellerApplicationsDanger,
+                          onTap:
+                              controller.selectedApplicationIds.isEmpty ||
+                                  controller.isDeleting ||
+                                  controller.isReviewing
+                              ? null
+                              : () => _deleteSelectedApplications(context),
+                        ),
+                        if (controller.selectedApplicationIds.isNotEmpty) ...[
+                          const SizedBox(width: 10),
+                          Text(
+                            '${controller.selectedApplicationIds.length} dipilih',
+                            style: const TextStyle(
+                              color: _sellerApplicationsSecondary,
+                              fontSize: 12,
+                            ),
                           ),
-                          columns: [
-                            DataColumn(
-                              label: Tooltip(
-                                message: 'Pilih semua di halaman ini',
-                                child: Checkbox(
-                                  tristate: true,
-                                  value:
-                                      controller.selectedApplicationIds.isEmpty
-                                      ? false
-                                      : allSelected
-                                      ? true
-                                      : null,
-                                  onChanged:
-                                      controller.isDeleting ||
-                                          controller.isReviewing ||
-                                          controller.isLoading
-                                      ? null
-                                      : (selected) {
-                                          controller.togglePageSelection(
-                                            items,
-                                            selected == true,
-                                          );
-                                        },
-                                ),
+                        ],
+                        const Spacer(),
+                        if (page != null)
+                          Text(
+                            '${page.total} pengajuan',
+                            style: const TextStyle(
+                              color: _sellerApplicationsSecondary,
+                              fontSize: 12,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const Divider(height: 1, color: _sellerApplicationsBorder),
+                  if (controller.isLoading && page == null)
+                    const Expanded(
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  else if (controller.errorMessage != null && page == null)
+                    Expanded(
+                      child: Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              controller.errorMessage!,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: _sellerApplicationsText,
                               ),
                             ),
-                            const DataColumn(label: Text('Foto')),
-                            const DataColumn(label: Text('Nama pemohon')),
-                            const DataColumn(label: Text('Waktu pengajuan')),
-                            const DataColumn(label: Text('Nama usaha')),
-                            const DataColumn(label: Text('Kategori')),
-                            const DataColumn(label: Text('Dokumen')),
-                            const DataColumn(label: Text('Status')),
-                            const DataColumn(label: Text('Aksi')),
-                          ],
-                          rows: [
-                            for (final application in items)
-                              DataRow(
-                                key: ValueKey(application.id),
-                                selected: controller.selectedApplicationIds
-                                    .contains(application.id),
-                                cells: [
-                                  DataCell(
-                                    Tooltip(
-                                      message:
-                                          'Pilih ${application.businessName}',
-                                      child: Checkbox(
-                                        value: controller.selectedApplicationIds
-                                            .contains(application.id),
-                                        onChanged:
-                                            controller.isDeleting ||
-                                                controller.isReviewing
-                                            ? null
-                                            : (selected) {
-                                                controller.toggleApplication(
-                                                  application.id,
-                                                  selected == true,
-                                                );
-                                              },
-                                      ),
-                                    ),
-                                  ),
-                                  DataCell(
-                                    _ApplicationPhoto(
-                                      url: application.photoUrl,
-                                    ),
-                                  ),
-                                  DataCell(
-                                    SizedBox(
-                                      width: 150,
-                                      child: Text(
-                                        application.applicantName,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                  ),
-                                  DataCell(
-                                    Text(
-                                      _formatSubmissionDate(
-                                        application.fields['created_at'],
-                                      ),
-                                    ),
-                                  ),
-                                  DataCell(
-                                    SizedBox(
-                                      width: 160,
-                                      child: Text(
-                                        application.businessName,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                  ),
-                                  DataCell(Text(application.businessCategory)),
-                                  DataCell(
-                                    _ApplicationDocumentUrls(
-                                      urls: application.documentUrls,
-                                    ),
-                                  ),
-                                  DataCell(
-                                    _ApplicationStatus(
-                                      status: application.status,
-                                    ),
-                                  ),
-                                  DataCell(
-                                    Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        IconButton(
-                                          tooltip: 'Lihat detail pengajuan',
-                                          onPressed: () => _showDetails(
-                                            context,
-                                            application,
-                                          ),
-                                          icon: const Icon(
-                                            Icons.visibility_outlined,
-                                            color: _sellerApplicationsPrimary,
-                                          ),
-                                        ),
-                                        if (application.status
-                                                .trim()
-                                                .toUpperCase() ==
-                                            'PENDING') ...[
-                                          IconButton(
-                                            tooltip: 'Terima pengajuan',
-                                            onPressed: controller.isReviewing
-                                                ? null
-                                                : () => _reviewApplication(
-                                                    context,
-                                                    application,
-                                                    'approve',
-                                                  ),
-                                            icon: const Icon(
-                                              Icons.check_circle_outline,
-                                              color: Color(0xFF067647),
-                                            ),
-                                          ),
-                                          IconButton(
-                                            tooltip: 'Tolak pengajuan',
-                                            onPressed: controller.isReviewing
-                                                ? null
-                                                : () => _reviewApplication(
-                                                    context,
-                                                    application,
-                                                    'reject',
-                                                  ),
-                                            icon: const Icon(
-                                              Icons.cancel_outlined,
-                                              color: Color(0xFFB42318),
-                                            ),
-                                          ),
-                                        ],
-                                        IconButton(
-                                          tooltip: 'Hapus pengajuan',
-                                          onPressed:
-                                              controller.isDeleting ||
-                                                  controller.isReviewing
-                                              ? null
-                                              : () => _deleteApplication(
-                                                  context,
-                                                  application,
-                                                ),
-                                          icon: const Icon(
-                                            Icons.delete_outline,
-                                            color: Color(0xFFB42318),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
+                            const SizedBox(height: 12),
+                            FilledButton(
+                              onPressed: controller.isLoading
+                                  ? null
+                                  : controller.loadApplications,
+                              child: const Text('Coba lagi'),
+                            ),
                           ],
                         ),
                       ),
+                    )
+                  else ...[
+                    if (controller.errorMessage != null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                        child: _ApplicationsInlineError(
+                          message: controller.errorMessage!,
+                        ),
+                      ),
+                    if (controller.isLoading ||
+                        controller.isDeleting ||
+                        controller.isReviewing)
+                      const LinearProgressIndicator(minHeight: 2),
+                    Expanded(
+                      child: items.isEmpty
+                          ? Center(
+                              child: Text(
+                                controller.errorMessage ??
+                                    'Belum ada pengajuan seller.',
+                                style: const TextStyle(
+                                  color: _sellerApplicationsSecondary,
+                                ),
+                              ),
+                            )
+                          : LayoutBuilder(
+                              builder: (context, constraints) {
+                                final tableWidth = constraints.maxWidth < 1100
+                                    ? 1100.0
+                                    : constraints.maxWidth;
+                                return SingleChildScrollView(
+                                  scrollDirection: Axis.horizontal,
+                                  child: SizedBox(
+                                    width: tableWidth,
+                                    child: SingleChildScrollView(
+                                      child: _ApplicationsTable(
+                                        applications: items,
+                                        selectedIds:
+                                            controller.selectedApplicationIds,
+                                        enabled:
+                                            !controller.isDeleting &&
+                                            !controller.isReviewing &&
+                                            !controller.isLoading,
+                                        onToggle: controller.toggleApplication,
+                                        onTogglePage:
+                                            controller.togglePageSelection,
+                                        onDetails: (application) =>
+                                            _showDetails(context, application),
+                                        onApprove: (application) =>
+                                            _reviewApplication(
+                                              context,
+                                              application,
+                                              'approve',
+                                            ),
+                                        onReject: (application) =>
+                                            _reviewApplication(
+                                              context,
+                                              application,
+                                              'reject',
+                                            ),
+                                        onDelete: (application) =>
+                                            _deleteApplication(
+                                              context,
+                                              application,
+                                            ),
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
                     ),
-            ),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Menampilkan $start–$end dari ${page?.total ?? 0} pengajuan',
-                    style: const TextStyle(
-                      color: _sellerApplicationsSecondary,
-                      fontSize: 12,
+                    const Divider(height: 1, color: _sellerApplicationsBorder),
+                    _ApplicationsPagination(
+                      start: start,
+                      end: end,
+                      total: page?.total ?? 0,
+                      onPrevious:
+                          controller.isLoading ||
+                              controller.isDeleting ||
+                              controller.offset == 0
+                          ? null
+                          : controller.loadPreviousPage,
+                      onNext:
+                          controller.isLoading ||
+                              controller.isDeleting ||
+                              page == null ||
+                              controller.offset + page.items.length >=
+                                  page.total
+                          ? null
+                          : controller.loadNextPage,
                     ),
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Halaman sebelumnya',
-                  onPressed: controller.isLoading || controller.offset == 0
-                      ? null
-                      : controller.loadPreviousPage,
-                  icon: const Icon(Icons.chevron_left),
-                ),
-                IconButton(
-                  tooltip: 'Halaman berikutnya',
-                  onPressed:
-                      controller.isLoading ||
-                          page == null ||
-                          controller.offset + page.items.length >= page.total
-                      ? null
-                      : controller.loadNextPage,
-                  icon: const Icon(Icons.chevron_right),
-                ),
-              ],
+                  ],
+                ],
+              ),
             ),
-          ],
+          ),
         ],
       ),
     );
   }
+}
+
+class _ApplicationsToolButton extends StatelessWidget {
+  const _ApplicationsToolButton({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onTap != null;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(6),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(
+            color: enabled
+                ? _sellerApplicationsBorder
+                : _sellerApplicationsBorder.withValues(alpha: 0.5),
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 15,
+              color: enabled
+                  ? color
+                  : _sellerApplicationsSecondary.withValues(alpha: 0.4),
+            ),
+            const SizedBox(width: 5),
+            Text(
+              label,
+              style: TextStyle(
+                color: enabled
+                    ? _sellerApplicationsText
+                    : _sellerApplicationsSecondary.withValues(alpha: 0.5),
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ApplicationsInlineError extends StatelessWidget {
+  const _ApplicationsInlineError({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: _sellerApplicationsDangerLight,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.error_outline,
+            size: 16,
+            color: _sellerApplicationsDanger,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: const TextStyle(
+                color: _sellerApplicationsDanger,
+                fontSize: 12,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ApplicationsPagination extends StatelessWidget {
+  const _ApplicationsPagination({
+    required this.start,
+    required this.end,
+    required this.total,
+    required this.onPrevious,
+    required this.onNext,
+  });
+
+  final int start;
+  final int end;
+  final int total;
+  final VoidCallback? onPrevious;
+  final VoidCallback? onNext;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      child: Row(
+        children: [
+          Text(
+            total == 0
+                ? 'Tidak ada data'
+                : 'Menampilkan $start–$end dari $total',
+            style: const TextStyle(
+              color: _sellerApplicationsSecondary,
+              fontSize: 12,
+            ),
+          ),
+          const Spacer(),
+          _ApplicationPageButton(
+            tooltip: 'Halaman sebelumnya',
+            label: 'Sebelumnya',
+            icon: Icons.chevron_left_rounded,
+            onPressed: onPrevious,
+          ),
+          const SizedBox(width: 6),
+          _ApplicationPageButton(
+            tooltip: 'Halaman berikutnya',
+            label: 'Berikutnya',
+            icon: Icons.chevron_right_rounded,
+            iconAfter: true,
+            onPressed: onNext,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ApplicationPageButton extends StatelessWidget {
+  const _ApplicationPageButton({
+    required this.tooltip,
+    required this.label,
+    required this.icon,
+    required this.onPressed,
+    this.iconAfter = false,
+  });
+
+  final String tooltip;
+  final String label;
+  final IconData icon;
+  final VoidCallback? onPressed;
+  final bool iconAfter;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: TextButton(
+        onPressed: onPressed,
+        style: TextButton.styleFrom(
+          foregroundColor: _sellerApplicationsText,
+          disabledForegroundColor: _sellerApplicationsSecondary.withValues(
+            alpha: 0.4,
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          minimumSize: Size.zero,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (!iconAfter) Icon(icon, size: 16),
+            if (!iconAfter) const SizedBox(width: 2),
+            Text(label),
+            if (iconAfter) const SizedBox(width: 2),
+            if (iconAfter) Icon(icon, size: 16),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ApplicationsTable extends StatelessWidget {
+  const _ApplicationsTable({
+    required this.applications,
+    required this.selectedIds,
+    required this.enabled,
+    required this.onToggle,
+    required this.onTogglePage,
+    required this.onDetails,
+    required this.onApprove,
+    required this.onReject,
+    required this.onDelete,
+  });
+
+  final List<SellerApplication> applications;
+  final Set<String> selectedIds;
+  final bool enabled;
+  final void Function(String applicationId, bool selected) onToggle;
+  final void Function(List<SellerApplication> applications, bool selected)
+  onTogglePage;
+  final ValueChanged<SellerApplication> onDetails;
+  final ValueChanged<SellerApplication> onApprove;
+  final ValueChanged<SellerApplication> onReject;
+  final ValueChanged<SellerApplication> onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final allSelected =
+        applications.isNotEmpty &&
+        applications.every(
+          (application) => selectedIds.contains(application.id),
+        );
+    final someSelected =
+        applications.any(
+          (application) => selectedIds.contains(application.id),
+        ) &&
+        !allSelected;
+
+    return Column(
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: const BoxDecoration(
+            border: Border(
+              bottom: BorderSide(color: _sellerApplicationsBorder),
+            ),
+          ),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 18,
+                height: 18,
+                child: Tooltip(
+                  message: 'Pilih semua di halaman ini',
+                  child: Checkbox(
+                    value: someSelected ? null : allSelected,
+                    tristate: true,
+                    onChanged: enabled
+                        ? (selected) =>
+                              onTogglePage(applications, selected ?? false)
+                        : null,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    side: const BorderSide(
+                      color: _sellerApplicationsBorder,
+                      width: 1.5,
+                    ),
+                    activeColor: _sellerApplicationsPrimary,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                flex: 3,
+                child: _ApplicationHeaderCell(label: 'Pemohon'),
+              ),
+              const Expanded(
+                flex: 3,
+                child: _ApplicationHeaderCell(label: 'Usaha'),
+              ),
+              const Expanded(
+                flex: 3,
+                child: _ApplicationHeaderCell(label: 'Dokumen'),
+              ),
+              const Expanded(
+                flex: 1,
+                child: _ApplicationHeaderCell(label: 'Status'),
+              ),
+              const SizedBox(
+                width: 144,
+                child: Text(
+                  'Aksi',
+                  textAlign: TextAlign.right,
+                  style: TextStyle(
+                    color: _sellerApplicationsSecondary,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        ...applications.asMap().entries.map((entry) {
+          final application = entry.value;
+          final isSelected = selectedIds.contains(application.id);
+          return _ApplicationRow(
+            application: application,
+            selected: isSelected,
+            enabled: enabled,
+            isLast: entry.key == applications.length - 1,
+            onToggle: (selected) => onToggle(application.id, selected),
+            onDetails: () => onDetails(application),
+            onApprove: () => onApprove(application),
+            onReject: () => onReject(application),
+            onDelete: () => onDelete(application),
+          );
+        }),
+      ],
+    );
+  }
+}
+
+class _ApplicationHeaderCell extends StatelessWidget {
+  const _ApplicationHeaderCell({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      label,
+      style: const TextStyle(
+        color: _sellerApplicationsText,
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+      ),
+    );
+  }
+}
+
+class _ApplicationRow extends StatelessWidget {
+  const _ApplicationRow({
+    required this.application,
+    required this.selected,
+    required this.enabled,
+    required this.isLast,
+    required this.onToggle,
+    required this.onDetails,
+    required this.onApprove,
+    required this.onReject,
+    required this.onDelete,
+  });
+
+  final SellerApplication application;
+  final bool selected;
+  final bool enabled;
+  final bool isLast;
+  final ValueChanged<bool> onToggle;
+  final VoidCallback onDetails;
+  final VoidCallback onApprove;
+  final VoidCallback onReject;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final isPending = application.status.trim().toUpperCase() == 'PENDING';
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: selected ? _sellerApplicationsPrimaryLight : null,
+        border: isLast
+            ? null
+            : const Border(
+                bottom: BorderSide(
+                  color: _sellerApplicationsBorder,
+                  width: 0.5,
+                ),
+              ),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 18,
+            height: 18,
+            child: Checkbox(
+              value: selected,
+              onChanged: enabled ? (value) => onToggle(value ?? false) : null,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(4),
+              ),
+              side: const BorderSide(
+                color: _sellerApplicationsBorder,
+                width: 1.5,
+              ),
+              activeColor: _sellerApplicationsPrimary,
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              visualDensity: VisualDensity.compact,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            flex: 3,
+            child: Row(
+              children: [
+                _ApplicationPhoto(url: application.photoUrl),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        application.applicantName,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: _sellerApplicationsText,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        _formatSubmissionDate(application.fields['created_at']),
+                        style: const TextStyle(
+                          color: _sellerApplicationsSecondary,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            flex: 3,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  application.businessName,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: _sellerApplicationsText,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  application.businessCategory,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: _sellerApplicationsSecondary,
+                    fontSize: 11,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            flex: 3,
+            child: _ApplicationDocumentUrls(urls: application.documentUrls),
+          ),
+          Expanded(child: _ApplicationStatus(status: application.status)),
+          SizedBox(
+            width: 192,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                _ApplicationActionIcon(
+                  tooltip: 'Lihat detail pengajuan',
+                  icon: Icons.visibility_outlined,
+                  color: _sellerApplicationsPrimary,
+                  onPressed: onDetails,
+                ),
+                if (isPending) ...[
+                  _ApplicationActionIcon(
+                    tooltip: 'Terima pengajuan',
+                    icon: Icons.check_circle_outline,
+                    color: const Color(0xFF067647),
+                    onPressed: enabled ? onApprove : null,
+                  ),
+                  _ApplicationActionIcon(
+                    tooltip: 'Tolak pengajuan',
+                    icon: Icons.cancel_outlined,
+                    color: const Color(0xFFB42318),
+                    onPressed: enabled ? onReject : null,
+                  ),
+                ],
+                _ApplicationActionIcon(
+                  tooltip: 'Hapus pengajuan',
+                  icon: Icons.delete_outline,
+                  color: _sellerApplicationsDanger,
+                  onPressed: enabled ? onDelete : null,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ApplicationActionIcon extends StatelessWidget {
+  const _ApplicationActionIcon({
+    required this.tooltip,
+    required this.icon,
+    required this.color,
+    required this.onPressed,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final Color color;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: IconButton(
+        onPressed: onPressed,
+        icon: Icon(icon, size: 18),
+        color: color,
+        disabledColor: _sellerApplicationsSecondary.withValues(alpha: 0.3),
+        splashRadius: 16,
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+      ),
+    );
+  }
+}
+
+String _formatSubmissionDate(dynamic value) {
+  if (value is! String) return '—';
+  final date = DateTime.tryParse(value);
+  if (date == null) return value;
+  final localDate = date.toLocal();
+  String twoDigits(int part) => part.toString().padLeft(2, '0');
+  return '${twoDigits(localDate.day)}/${twoDigits(localDate.month)}/'
+      '${localDate.year} ${twoDigits(localDate.hour)}:'
+      '${twoDigits(localDate.minute)}';
 }
 
 class _ApplicationPhoto extends StatelessWidget {
@@ -593,6 +975,8 @@ class _ApplicationPhoto extends StatelessWidget {
           imageUrl,
           width: 48,
           height: 48,
+          cacheWidth: (48 * MediaQuery.devicePixelRatioOf(context)).round(),
+          cacheHeight: (48 * MediaQuery.devicePixelRatioOf(context)).round(),
           fit: BoxFit.cover,
           errorBuilder: (context, error, stackTrace) => const SizedBox(
             width: 48,

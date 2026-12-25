@@ -61,6 +61,19 @@ class AdminUsersRepository {
     return AdminUsersPageData.fromJson(decoded);
   }
 
+  Future<AdminUserDetails> fetchDetails(String userId) async {
+    final uri = Uri.parse(
+      backendApiUrl,
+    ).resolve('/api/v1/admin/users/$userId/details');
+    final response = await _send('GET', uri);
+    _throwForFailure(response, 'Detail pengguna gagal dimuat');
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('Format detail pengguna tidak valid.');
+    }
+    return AdminUserDetails.fromJson(decoded);
+  }
+
   Future<Uint8List> exportUsers({
     required String role,
     required String fileFormat,

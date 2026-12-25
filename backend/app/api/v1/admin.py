@@ -1,4 +1,3 @@
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from typing import Literal
 from uuid import UUID
@@ -13,7 +12,6 @@ from app.core.supabase_auth import (
 )
 from app.db.supabase import (
     SupabaseAPIError,
-    supabase_count,
     supabase_service_count,
     supabase_service_page,
     supabase_service_request,
@@ -33,6 +31,7 @@ from app.services.admin_user_exports import (
 
 router = APIRouter(prefix="/admin", tags=["superadmin"])
 bearer_scheme = HTTPBearer()
+_USER_DETAIL_PAGE_SIZE = 10
 
 
 def _verified_admin(
@@ -191,36 +190,31 @@ def _user_filters(
 def dashboard_summary(
     current_admin: dict[str, str] = Depends(_verified_admin),
 ) -> dict[str, object]:
-    access_token = current_admin["access_token"]
-
-    def count(table: str, **filters: str) -> int:
-        return supabase_count(
-            f"rest/v1/{table}",
-            access_token=access_token,
-            params={"select": "id", **filters},
+    _ = current_admin
+    metric_names = (
+        "users_total",
+        "buyers_total",
+        "sellers_total",
+        "products_total",
+        "orders_total",
+        "orders_today",
+        "orders_pending",
+        "orders_completed",
+        "orders_cancelled",
+    )
+    summary = _service_request(
+        "POST",
+        "rest/v1/rpc/admin_dashboard_summary",
+        payload={},
+    )
+    if not isinstance(summary, dict) or any(
+        type(summary.get(name)) is not int for name in metric_names
+    ):
+        raise HTTPException(
+            status_code=502,
+            detail="Supabase mengembalikan format ringkasan dashboard yang tidak valid.",
         )
-
-    today = datetime.now(timezone.utc).date().isoformat()
-    count_queries = {
-        "users_total": ("profiles", {}),
-        "buyers_total": ("profiles", {"is_buyer": "eq.true"}),
-        "sellers_total": ("profiles", {"is_seller": "eq.true"}),
-        "products_total": ("products", {}),
-        "orders_total": ("orders", {}),
-        "orders_today": (
-            "orders",
-            {"created_at": f"gte.{today}T00:00:00Z"},
-        ),
-        "orders_pending": ("orders", {"status": "eq.pending"}),
-        "orders_completed": ("orders", {"status": "eq.completed"}),
-        "orders_cancelled": ("orders", {"status": "eq.cancelled"}),
-    }
-    with ThreadPoolExecutor(max_workers=len(count_queries)) as executor:
-        futures = {
-            metric: executor.submit(count, table, **filters)
-            for metric, (table, filters) in count_queries.items()
-        }
-        metrics = {metric: future.result() for metric, future in futures.items()}
+    metrics = {name: summary[name] for name in metric_names}
 
     return {
         "metrics": metrics,
@@ -272,6 +266,276 @@ def list_users(
         )
     return {
         "items": users,
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+    }
+
+
+@router.get("/users/{user_id}/details")
+def user_details(
+    user_id: UUID,
+    current_admin: dict[str, str] = Depends(_verified_admin),
+) -> dict[str, object]:
+    _ = current_admin
+    profile_rows = _profile_request_with_optional_avatar(
+        "GET",
+        params={
+            "select": (
+                "id,full_name,name,email,phone,avatar_url,account_status,"
+                "is_buyer,is_seller,is_superadmin,role,created_at,updated_at"
+            ),
+            "id": f"eq.{user_id}",
+            "limit": "1",
+        },
+    )
+    if not isinstance(profile_rows, list) or not all(
+        isinstance(profile, dict) for profile in profile_rows
+    ):
+        raise HTTPException(
+            status_code=502,
+            detail="Data profil untuk detail akun tidak valid.",
+        )
+    if not profile_rows:
+        raise HTTPException(status_code=404, detail="Akun tidak ditemukan.")
+
+    businesses = _service_request(
+        "GET",
+        "rest/v1/businesses",
+        params={
+            "select": "*",
+            "owner_id": f"eq.{user_id}",
+            "order": "created_at.desc",
+        },
+    )
+    applications = _service_request(
+        "GET",
+        "rest/v1/seller_applications",
+        params={
+            "select": "*",
+            "user_id": f"eq.{user_id}",
+            "order": "created_at.desc",
+            "limit": "10",
+        },
+    )
+    if not isinstance(businesses, list) or not all(
+        isinstance(business, dict) for business in businesses
+    ):
+        raise HTTPException(
+            status_code=502,
+            detail="Data bisnis pengguna tidak valid.",
+        )
+    if any(not isinstance(business.get("id"), str) for business in businesses):
+        raise HTTPException(
+            status_code=502,
+            detail="ID bisnis pengguna tidak valid.",
+        )
+    if not isinstance(applications, list) or not all(
+        isinstance(application, dict) for application in applications
+    ):
+        raise HTTPException(
+            status_code=502,
+            detail="Data pengajuan seller pengguna tidak valid.",
+        )
+
+    try:
+        business_ids = [str(UUID(business["id"])) for business in businesses]
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail="ID bisnis pengguna tidak valid.",
+        ) from exc
+    product_filters = (
+        {
+            "or": (
+                f"(seller_id.eq.{user_id},"
+                f"business_id.in.({','.join(business_ids)}))"
+            )
+        }
+        if business_ids
+        else {"seller_id": f"eq.{user_id}"}
+    )
+    products, products_total = _service_page(
+        "rest/v1/products",
+        params={
+            "select": "*",
+            **product_filters,
+            "order": "created_at.desc",
+        },
+        offset=0,
+        limit=_USER_DETAIL_PAGE_SIZE,
+    )
+    order_filters = (
+        {
+            "or": (
+                f"(seller_id.eq.{user_id},"
+                f"business_id.in.({','.join(business_ids)}))"
+            )
+        }
+        if business_ids
+        else {"seller_id": f"eq.{user_id}"}
+    )
+    orders, orders_total = _service_page(
+        "rest/v1/orders",
+        params={
+            "select": (
+                "id,order_number,business_id,product_id,product_name,unit,"
+                "quantity,unit_price,total_amount,status,created_at,completed_at"
+            ),
+            **order_filters,
+            "order": "created_at.desc",
+        },
+        offset=0,
+        limit=_USER_DETAIL_PAGE_SIZE,
+    )
+    if not isinstance(products, list) or not all(
+        isinstance(product, dict) for product in products
+    ):
+        raise HTTPException(
+            status_code=502,
+            detail="Data produk pengguna tidak valid.",
+        )
+    if not isinstance(orders, list) or not all(
+        isinstance(order, dict) for order in orders
+    ):
+        raise HTTPException(
+            status_code=502,
+            detail="Data pesanan pengguna tidak valid.",
+        )
+
+    return {
+        "profile": profile_rows[0],
+        "businesses": businesses,
+        "seller_applications": applications,
+        "products": {
+            "items": products,
+            "total": products_total,
+            "limit": _USER_DETAIL_PAGE_SIZE,
+            "offset": 0,
+        },
+        "orders": {
+            "items": orders,
+            "total": orders_total,
+            "limit": _USER_DETAIL_PAGE_SIZE,
+            "offset": 0,
+        },
+    }
+
+
+@router.get("/products")
+def list_products(
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    current_admin: dict[str, str] = Depends(_verified_admin),
+) -> dict[str, object]:
+    _ = current_admin
+    products, total = _service_page(
+        "rest/v1/products",
+        params={
+            "select": "*",
+            "order": "created_at.desc",
+        },
+        offset=offset,
+        limit=limit,
+    )
+    if not isinstance(products, list) or not all(
+        isinstance(product, dict) for product in products
+    ):
+        raise HTTPException(
+            status_code=502,
+            detail="Supabase mengembalikan format daftar produk yang tidak valid.",
+        )
+    columns = list(dict.fromkeys(column for product in products for column in product))
+    return {
+        "items": products,
+        "columns": columns,
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+    }
+
+
+@router.get("/audit-logs")
+def list_audit_logs(
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    current_admin: dict[str, str] = Depends(_verified_admin),
+) -> dict[str, object]:
+    _ = current_admin
+    logs, total = _service_page(
+        "rest/v1/seller_audit_logs",
+        params={
+            "select": "*",
+            "order": "created_at.desc,id.desc",
+        },
+        offset=offset,
+        limit=limit,
+    )
+    if not isinstance(logs, list) or not all(
+        isinstance(log, dict) for log in logs
+    ):
+        raise HTTPException(
+            status_code=502,
+            detail="Supabase mengembalikan format audit log yang tidak valid.",
+        )
+    columns = list(dict.fromkeys(column for log in logs for column in log))
+    profile_ids: set[str] = set()
+    for log in logs:
+        for field in ("actor_id", "seller_id"):
+            user_id = log.get(field)
+            if not isinstance(user_id, str):
+                continue
+            try:
+                profile_ids.add(str(UUID(user_id)))
+            except ValueError:
+                continue
+
+    names_by_profile_id: dict[str, str] = {}
+    if profile_ids:
+        profiles = _service_request(
+            "GET",
+            "rest/v1/profiles",
+            params={
+                "select": "id,full_name,email",
+                "id": f"in.({','.join(sorted(profile_ids))})",
+            },
+        )
+        if not isinstance(profiles, list) or not all(
+            isinstance(profile, dict) for profile in profiles
+        ):
+            raise HTTPException(
+                status_code=502,
+                detail="Data nama pengguna untuk audit log tidak valid.",
+            )
+        for profile in profiles:
+            profile_id = profile.get("id")
+            if not isinstance(profile_id, str):
+                continue
+            try:
+                normalized_id = str(UUID(profile_id))
+            except ValueError:
+                continue
+            full_name = profile.get("full_name")
+            email = profile.get("email")
+            display_name = full_name if isinstance(full_name, str) else ""
+            if not display_name.strip() and isinstance(email, str):
+                display_name = email
+            if display_name.strip():
+                names_by_profile_id[normalized_id] = display_name.strip()
+
+    for log in logs:
+        for field in ("actor_id", "seller_id"):
+            name_field = "actor_name" if field == "actor_id" else "seller_name"
+            user_id = log.get(field)
+            if isinstance(user_id, str):
+                try:
+                    log[name_field] = names_by_profile_id.get(str(UUID(user_id)))
+                except ValueError:
+                    log[name_field] = None
+
+    return {
+        "items": logs,
+        "columns": columns,
         "total": total,
         "limit": limit,
         "offset": offset,
@@ -585,12 +849,15 @@ def update_user(
     if requested_role is not None:
         updates["is_buyer"] = requested_role == "buyer"
         updates["is_seller"] = requested_role == "seller"
+        updates["role"] = (
+            "pembeli" if requested_role == "buyer" else "penjual"
+        )
     users = _profile_request_with_optional_avatar(
         "PATCH",
         params={
             "select": (
                 "id,full_name,email,phone,avatar_url,account_status,"
-                "is_buyer,is_seller,created_at"
+                "role,is_buyer,is_seller,created_at"
             ),
             "id": f"eq.{user_id}",
             "is_superadmin": "eq.false",

@@ -29,7 +29,7 @@ class AdminUsersController extends ChangeNotifier {
 
   void initialize() {
     loadUsers();
-    _autoRefreshTimer = Timer.periodic(const Duration(seconds: 3), (_) {
+    _autoRefreshTimer = Timer.periodic(const Duration(seconds: 5), (_) {
       if (!isLoading && !isMutating && !isExporting && !_isAutoRefreshing) {
         loadUsers(silent: true);
       }
@@ -92,6 +92,10 @@ class AdminUsersController extends ChangeNotifier {
         _notify();
       }
     }
+  }
+
+  Future<AdminUserDetails> fetchUserDetails(String userId) {
+    return repository.fetchDetails(userId);
   }
 
   void selectRole(String? value) {

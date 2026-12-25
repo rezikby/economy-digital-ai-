@@ -10,12 +10,27 @@
 -- 1. PROFILES & ROLE HELPERS
 -- ============================================================================
 alter table public.profiles
+    add column if not exists role text not null default 'pembeli'
+        check (role in ('pembeli', 'penjual', 'superadmin')),
     add column if not exists full_name text,
     add column if not exists account_status text not null default 'ACTIVE',
     add column if not exists is_buyer boolean not null default true,
     add column if not exists is_seller boolean not null default false,
     add column if not exists is_superadmin boolean not null default false,
     add column if not exists updated_at timestamptz not null default now();
+
+update public.profiles
+set role = 'superadmin',
+    is_buyer = false,
+    is_seller = false
+where is_superadmin = true;
+
+update public.profiles
+set role = 'penjual',
+    is_buyer = false
+where is_superadmin = false
+  and is_seller = true
+  and role = 'pembeli';
 
 create or replace function public.is_seller()
 returns boolean
@@ -361,7 +376,7 @@ create policy "Sellers read own offers and buyers read request offers"
         or exists (
             select 1
             from public.buyer_requests br
-            where br.id = seller_offers.request_id
+            where br.id::text = seller_offers.request_id::text
               and br.buyer_id = (select auth.uid())
         )
         or (select public.is_superadmin())
@@ -392,7 +407,7 @@ create policy "Sellers update own offers or buyers respond"
         or exists (
             select 1
             from public.buyer_requests br
-            where br.id = seller_offers.request_id
+            where br.id::text = seller_offers.request_id::text
               and br.buyer_id = (select auth.uid())
         )
         or (select public.is_superadmin())
@@ -402,7 +417,7 @@ create policy "Sellers update own offers or buyers respond"
         or exists (
             select 1
             from public.buyer_requests br
-            where br.id = seller_offers.request_id
+            where br.id::text = seller_offers.request_id::text
               and br.buyer_id = (select auth.uid())
         )
         or (select public.is_superadmin())

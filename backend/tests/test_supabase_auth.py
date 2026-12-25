@@ -184,29 +184,20 @@ class SupabaseAuthTests(unittest.TestCase):
         self,
         mock_verify,
     ):
-        def count_result(resource, *, access_token, params):
-            if resource.endswith("profiles"):
-                if params.get("is_buyer") == "eq.true":
-                    return 2
-                if params.get("is_seller") == "eq.true":
-                    return 3
-                return 1
-            if resource.endswith("products"):
-                return 4
-            if params.get("status") == "eq.pending":
-                return 7
-            if params.get("status") == "eq.completed":
-                return 8
-            if params.get("status") == "eq.cancelled":
-                return 9
-            if "created_at" in params:
-                return 6
-            return 5
-
         with patch(
-            "app.api.v1.admin.supabase_count",
-            side_effect=count_result,
-        ) as mock_count:
+            "app.api.v1.admin._service_request",
+            return_value={
+                "users_total": 1,
+                "buyers_total": 2,
+                "sellers_total": 3,
+                "products_total": 4,
+                "orders_total": 5,
+                "orders_today": 6,
+                "orders_pending": 7,
+                "orders_completed": 8,
+                "orders_cancelled": 9,
+            },
+        ) as mock_summary:
             response = TestClient(app).get(
                 "/api/v1/admin/dashboard",
                 headers={"Authorization": "Bearer admin-token"},
@@ -228,8 +219,36 @@ class SupabaseAuthTests(unittest.TestCase):
             },
         )
         self.assertEqual(response.json()["trend"], [])
-        self.assertEqual(mock_count.call_count, 9)
+        mock_summary.assert_called_once_with(
+            "POST",
+            "rest/v1/rpc/admin_dashboard_summary",
+            payload={},
+        )
         mock_verify.assert_called_once_with("admin-token")
+
+    @patch(
+        "app.api.v1.admin._service_request",
+        return_value={"users_total": "invalid"},
+    )
+    @patch(
+        "app.api.v1.admin.verify_superadmin_access_token",
+        return_value={
+            "user_id": "user-uuid",
+            "email": "admin@example.com",
+            "role": "superadmin",
+        },
+    )
+    def test_dashboard_rejects_invalid_aggregate_response(
+        self,
+        _mock_verify,
+        _mock_summary,
+    ):
+        response = TestClient(app).get(
+            "/api/v1/admin/dashboard",
+            headers={"Authorization": "Bearer admin-token"},
+        )
+
+        self.assertEqual(response.status_code, 502)
 
     @patch(
         "app.api.v1.admin._profile_page_with_optional_avatar",
@@ -284,6 +303,264 @@ class SupabaseAuthTests(unittest.TestCase):
         )
         self.assertEqual(mock_page.call_args.kwargs["limit"], 15)
         self.assertEqual(mock_page.call_args.kwargs["offset"], 0)
+        mock_verify.assert_called_once_with("admin-token")
+
+    @patch(
+        "app.api.v1.admin.verify_superadmin_access_token",
+        return_value={
+            "user_id": "admin-id",
+            "email": "admin@example.com",
+            "role": "superadmin",
+        },
+    )
+    @patch(
+        "app.api.v1.admin._profile_request_with_optional_avatar",
+        return_value=[
+            {
+                "id": "97af2609-0f47-4e8e-9f22-ec42bc43a030",
+                "full_name": "Seller User",
+                "name": "Seller User",
+                "email": "seller@example.com",
+                "phone": "08123456789",
+                "avatar_url": None,
+                "account_status": "ACTIVE",
+                "is_buyer": False,
+                "is_seller": True,
+                "is_superadmin": False,
+                "role": "penjual",
+                "created_at": "2026-12-17T00:00:00Z",
+                "updated_at": "2026-12-17T00:00:00Z",
+            }
+        ],
+    )
+    @patch("app.api.v1.admin._service_request")
+    @patch("app.api.v1.admin._service_page")
+    def test_admin_user_details_include_business_products_and_orders(
+        self,
+        mock_page,
+        mock_request,
+        _mock_profile,
+        mock_verify,
+    ):
+        user_id = "97af2609-0f47-4e8e-9f22-ec42bc43a030"
+        business_id = "f2f429e8-9335-4e97-9f86-5ae06f9bdc16"
+        mock_request.side_effect = [
+            [{"id": business_id, "owner_id": user_id, "name": "Toko Seller"}],
+            [{"id": "application-id", "user_id": user_id, "status": "APPROVED"}],
+        ]
+        mock_page.side_effect = [
+            ([{"id": "product-id", "business_id": business_id}], 1),
+            ([{"id": "order-id", "business_id": business_id}], 1),
+        ]
+
+        response = TestClient(app).get(
+            f"/api/v1/admin/users/{user_id}/details",
+            headers={"Authorization": "Bearer admin-token"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        details = response.json()
+        self.assertEqual(details["profile"]["role"], "penjual")
+        self.assertEqual(details["businesses"][0]["name"], "Toko Seller")
+        self.assertEqual(details["products"]["items"][0]["id"], "product-id")
+        self.assertEqual(details["products"]["total"], 1)
+        self.assertEqual(details["orders"]["items"][0]["id"], "order-id")
+        self.assertEqual(details["seller_applications"][0]["status"], "APPROVED")
+        self.assertEqual(mock_page.call_count, 2)
+        product_params = mock_page.call_args_list[0].kwargs["params"]
+        order_params = mock_page.call_args_list[1].kwargs["params"]
+        self.assertEqual(
+            product_params["or"],
+            f"(seller_id.eq.{user_id},business_id.in.({business_id}))",
+        )
+        self.assertEqual(order_params["or"], product_params["or"])
+        mock_verify.assert_called_once_with("admin-token")
+
+    @patch(
+        "app.api.v1.admin.verify_superadmin_access_token",
+        return_value={
+            "user_id": "admin-id",
+            "email": "admin@example.com",
+            "role": "superadmin",
+        },
+    )
+    @patch(
+        "app.api.v1.admin._profile_request_with_optional_avatar",
+        return_value=[
+            {
+                "id": "97af2609-0f47-4e8e-9f22-ec42bc43a030",
+                "full_name": "Buyer User",
+                "email": "buyer@example.com",
+                "is_buyer": True,
+                "is_seller": False,
+            }
+        ],
+    )
+    @patch("app.api.v1.admin._service_request", side_effect=[[], []])
+    @patch("app.api.v1.admin._service_page", side_effect=[([], 0), ([], 0)])
+    def test_admin_user_details_handles_accounts_without_seller_data(
+        self,
+        mock_page,
+        _mock_request,
+        _mock_profile,
+        _mock_verify,
+    ):
+        response = TestClient(app).get(
+            "/api/v1/admin/users/97af2609-0f47-4e8e-9f22-ec42bc43a030/details",
+            headers={"Authorization": "Bearer admin-token"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        details = response.json()
+        self.assertEqual(details["businesses"], [])
+        self.assertEqual(details["seller_applications"], [])
+        self.assertEqual(details["products"]["items"], [])
+        self.assertEqual(details["orders"]["items"], [])
+        self.assertEqual(
+            mock_page.call_args_list[0].kwargs["params"]["seller_id"],
+            "eq.97af2609-0f47-4e8e-9f22-ec42bc43a030",
+        )
+
+    @patch(
+        "app.api.v1.admin._service_page",
+        return_value=(
+            [
+                {
+                    "id": 7,
+                    "name": "Beras",
+                    "business_id": "business-id",
+                    "category_id": "category-id",
+                    "quality": "Premium",
+                }
+            ],
+            1,
+        ),
+    )
+    @patch(
+        "app.api.v1.admin.verify_superadmin_access_token",
+        return_value={
+            "user_id": "admin-id",
+            "email": "admin@example.com",
+            "role": "superadmin",
+        },
+    )
+    def test_admin_products_returns_all_columns_from_supabase(
+        self,
+        mock_verify,
+        mock_page,
+    ):
+        response = TestClient(app).get(
+            "/api/v1/admin/products?limit=10&offset=20",
+            headers={"Authorization": "Bearer admin-token"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["total"], 1)
+        self.assertEqual(
+            response.json()["columns"],
+            ["id", "name", "business_id", "category_id", "quality"],
+        )
+        self.assertEqual(response.json()["items"][0]["quality"], "Premium")
+        self.assertEqual(
+            mock_page.call_args.args[0],
+            "rest/v1/products",
+        )
+        self.assertEqual(
+            mock_page.call_args.kwargs["params"]["select"],
+            "*",
+        )
+        self.assertEqual(mock_page.call_args.kwargs["limit"], 10)
+        self.assertEqual(mock_page.call_args.kwargs["offset"], 20)
+        mock_verify.assert_called_once_with("admin-token")
+
+    @patch(
+        "app.api.v1.admin._service_page",
+        return_value=(
+            [
+                {
+                    "id": "log-id",
+                    "seller_id": "22222222-2222-4222-8222-222222222222",
+                    "actor_id": "11111111-1111-4111-8111-111111111111",
+                    "action": "product_created",
+                    "entity_type": "product",
+                    "entity_id": "product-id",
+                    "metadata": {"name": "Beras", "price": 10000},
+                    "created_at": "2026-12-25T12:00:00Z",
+                }
+            ],
+            6,
+        ),
+    )
+    @patch(
+        "app.api.v1.admin._service_request",
+        return_value=[
+            {
+                "id": "11111111-1111-4111-8111-111111111111",
+                "full_name": "Rezi",
+                "email": "rezi@example.com",
+            },
+            {
+                "id": "22222222-2222-4222-8222-222222222222",
+                "full_name": "Seller Nusaniaga",
+                "email": "seller@example.com",
+            },
+        ],
+    )
+    @patch(
+        "app.api.v1.admin.verify_superadmin_access_token",
+        return_value={
+            "user_id": "admin-id",
+            "email": "admin@example.com",
+            "role": "superadmin",
+        },
+    )
+    def test_admin_audit_logs_returns_all_columns_and_page_count(
+        self,
+        mock_verify,
+        mock_profiles,
+        mock_page,
+    ):
+        response = TestClient(app).get(
+            "/api/v1/admin/audit-logs?limit=20&offset=0",
+            headers={"Authorization": "Bearer admin-token"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertEqual(payload["total"], 6)
+        self.assertEqual(payload["items"][0]["actor_name"], "Rezi")
+        self.assertEqual(payload["items"][0]["seller_name"], "Seller Nusaniaga")
+        self.assertEqual(payload["columns"], [
+            "id",
+            "seller_id",
+            "actor_id",
+            "action",
+            "entity_type",
+            "entity_id",
+            "metadata",
+            "created_at",
+        ])
+        self.assertEqual(payload["items"][0]["metadata"]["name"], "Beras")
+        self.assertEqual(
+            mock_page.call_args.args[0],
+            "rest/v1/seller_audit_logs",
+        )
+        self.assertEqual(mock_page.call_args.kwargs["params"]["select"], "*")
+        self.assertEqual(
+            mock_page.call_args.kwargs["params"]["order"],
+            "created_at.desc,id.desc",
+        )
+        self.assertEqual(mock_page.call_args.kwargs["limit"], 20)
+        self.assertEqual(mock_page.call_args.kwargs["offset"], 0)
+        self.assertEqual(
+            mock_profiles.call_args.kwargs["params"]["select"],
+            "id,full_name,email",
+        )
+        self.assertEqual(
+            mock_profiles.call_args.kwargs["params"]["id"],
+            "in.(11111111-1111-4111-8111-111111111111,"
+            "22222222-2222-4222-8222-222222222222)",
+        )
         mock_verify.assert_called_once_with("admin-token")
 
     @patch(
@@ -814,6 +1091,7 @@ class SupabaseAuthTests(unittest.TestCase):
                 "id": "97af2609-0f47-4e8e-9f22-ec42bc43a030",
                 "is_buyer": True,
                 "is_seller": False,
+                "role": "pembeli",
             }
         ],
     )
@@ -851,9 +1129,69 @@ class SupabaseAuthTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["is_buyer"], True)
         self.assertEqual(response.json()["is_seller"], False)
+        self.assertEqual(response.json()["role"], "pembeli")
         self.assertEqual(
             mock_update.call_args.kwargs["payload"],
-            {"is_buyer": True, "is_seller": False},
+            {
+                "is_buyer": True,
+                "is_seller": False,
+                "role": "pembeli",
+            },
+        )
+
+    @patch(
+        "app.api.v1.admin._profile_request_with_optional_avatar",
+        return_value=[
+            {
+                "id": "97af2609-0f47-4e8e-9f22-ec42bc43a030",
+                "is_buyer": False,
+                "is_seller": True,
+                "role": "penjual",
+            }
+        ],
+    )
+    @patch(
+        "app.api.v1.admin._service_request",
+        return_value=[
+            {
+                "id": "97af2609-0f47-4e8e-9f22-ec42bc43a030",
+                "is_buyer": True,
+                "is_seller": False,
+                "is_superadmin": False,
+            }
+        ],
+    )
+    @patch(
+        "app.api.v1.admin.verify_superadmin_access_token",
+        return_value={
+            "user_id": "admin-id",
+            "email": "admin@example.com",
+            "role": "superadmin",
+        },
+    )
+    def test_admin_can_switch_buyer_role_to_seller(
+        self,
+        _mock_verify,
+        _mock_profile_lookup,
+        mock_update,
+    ):
+        response = TestClient(app).patch(
+            "/api/v1/admin/users/97af2609-0f47-4e8e-9f22-ec42bc43a030",
+            headers={"Authorization": "Bearer admin-token"},
+            json={"role": "seller"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["is_buyer"], False)
+        self.assertEqual(response.json()["is_seller"], True)
+        self.assertEqual(response.json()["role"], "penjual")
+        self.assertEqual(
+            mock_update.call_args.kwargs["payload"],
+            {
+                "is_buyer": False,
+                "is_seller": True,
+                "role": "penjual",
+            },
         )
 
     @patch(

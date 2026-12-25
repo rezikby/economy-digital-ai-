@@ -77,7 +77,6 @@ class _DashboardNavigation extends StatelessWidget {
   static const _items = <(String, IconData)>[
     ('Pengguna', Icons.people_outline),
     ('Pengajuan Seller', Icons.storefront_outlined),
-    ('Produk', Icons.inventory_2_outlined),
     ('Transaksi', Icons.receipt_long_outlined),
     ('Komplain', Icons.support_agent_outlined),
     ('Monitoring AI', Icons.monitor_heart_outlined),
@@ -118,19 +117,19 @@ class _DashboardNavigation extends StatelessWidget {
                   : MainAxisAlignment.spaceBetween,
               children: [
                 if (!isCollapsed)
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          'Digital Economy',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                          ),
+                        Image.asset(
+                          'assets/images/logo_nusaniaga.png',
+                          key: const ValueKey('superadmin_sidebar_logo'),
+                          width: 150,
+                          height: 92,
+                          fit: BoxFit.contain,
+                          alignment: Alignment.centerLeft,
                         ),
-                        SizedBox(height: 3),
+                        const SizedBox(height: 3),
                         Text(
                           'SUPER ADMIN',
                           style: TextStyle(

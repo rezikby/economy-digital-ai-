@@ -12,6 +12,11 @@ class UserRegister(BaseModel):
     role: UserRole = UserRole.PEMBELI
 
 
+class UserInvite(BaseModel):
+    name: str = Field(min_length=2, max_length=100)
+    email: EmailStr
+
+
 class UserLogin(BaseModel):
     email: EmailStr
     password: str

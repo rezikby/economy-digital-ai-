@@ -95,3 +95,68 @@ class AdminUser {
     );
   }
 }
+
+class AdminUserDetails {
+  const AdminUserDetails({
+    required this.profile,
+    required this.businesses,
+    required this.sellerApplications,
+    required this.products,
+    required this.totalProducts,
+    required this.orders,
+    required this.totalOrders,
+  });
+
+  final Map<String, dynamic> profile;
+  final List<Map<String, dynamic>> businesses;
+  final List<Map<String, dynamic>> sellerApplications;
+  final List<Map<String, dynamic>> products;
+  final int totalProducts;
+  final List<Map<String, dynamic>> orders;
+  final int totalOrders;
+
+  factory AdminUserDetails.fromJson(Map<String, dynamic> json) {
+    final profile = json['profile'];
+    final productsPage = json['products'];
+    final ordersPage = json['orders'];
+    if (profile is! Map<String, dynamic> ||
+        productsPage is! Map<String, dynamic> ||
+        ordersPage is! Map<String, dynamic>) {
+      throw const FormatException('Data detail pengguna tidak lengkap.');
+    }
+
+    final products = _detailPage(productsPage);
+    final orders = _detailPage(ordersPage);
+    return AdminUserDetails(
+      profile: profile,
+      businesses: _detailRows(json['businesses'], 'bisnis'),
+      sellerApplications: _detailRows(
+        json['seller_applications'],
+        'pengajuan seller',
+      ),
+      products: products.items,
+      totalProducts: products.total,
+      orders: orders.items,
+      totalOrders: orders.total,
+    );
+  }
+}
+
+({List<Map<String, dynamic>> items, int total}) _detailPage(
+  Map<String, dynamic> json,
+) {
+  final items = _detailRows(json['items'], 'detail');
+  final total = json['total'];
+  if (total is! num || total < 0) {
+    throw const FormatException('Jumlah data detail pengguna tidak valid.');
+  }
+  return (items: items, total: total.toInt());
+}
+
+List<Map<String, dynamic>> _detailRows(Object? value, String label) {
+  if (value is! List<dynamic> ||
+      !value.every((item) => item is Map<String, dynamic>)) {
+    throw FormatException('Daftar $label pengguna tidak valid.');
+  }
+  return value.cast<Map<String, dynamic>>();
+}

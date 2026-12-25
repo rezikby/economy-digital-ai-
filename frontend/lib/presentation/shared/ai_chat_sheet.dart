@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -15,6 +17,10 @@ class AiAssistantChatPanel extends StatefulWidget {
     this.headerColor = const Color(0xFF003399),
     this.backendApiUrl = _defaultBackendUrl,
     this.accessTokenProvider,
+    this.onDragUpdate,
+    this.onResizeUpdate,
+    this.assistantLogoAsset,
+    this.enableSuperAdminCommands = false,
   });
 
   static const _defaultBackendUrl = String.fromEnvironment(
@@ -29,6 +35,10 @@ class AiAssistantChatPanel extends StatefulWidget {
   final Color headerColor;
   final String backendApiUrl;
   final String? Function()? accessTokenProvider;
+  final GestureDragUpdateCallback? onDragUpdate;
+  final GestureDragUpdateCallback? onResizeUpdate;
+  final String? assistantLogoAsset;
+  final bool enableSuperAdminCommands;
 
   @override
   State<AiAssistantChatPanel> createState() => _AiAssistantChatPanelState();
@@ -84,6 +94,7 @@ class _ChatEntry {
     this.toolsUsed = const [],
     this.pendingActions = const [],
     this.isError = false,
+    this.isSuccess = false,
   });
 
   final bool isUser;
@@ -91,6 +102,19 @@ class _ChatEntry {
   final List<String> toolsUsed;
   final List<_PendingAiAction> pendingActions;
   final bool isError;
+  final bool isSuccess;
+}
+
+class _AiChatCommand {
+  const _AiChatCommand({
+    required this.name,
+    required this.description,
+    required this.inputText,
+  });
+
+  final String name;
+  final String description;
+  final String inputText;
 }
 
 class _AiAssistantChatPanelState extends State<AiAssistantChatPanel> {
@@ -99,12 +123,91 @@ class _AiAssistantChatPanelState extends State<AiAssistantChatPanel> {
   late final List<_ChatEntry> _messages;
   bool _isSending = false;
 
+  List<_AiChatCommand> get _availableCommands => [
+    const _AiChatCommand(
+      name: '/clear',
+      description: 'Bersihkan percakapan yang sedang terbuka.',
+      inputText: '/clear',
+    ),
+    const _AiChatCommand(
+      name: '/help',
+      description: 'Tampilkan bantuan dan daftar perintah.',
+      inputText: '/help',
+    ),
+    if (widget.enableSuperAdminCommands) ...[
+      const _AiChatCommand(
+        name: '/statistik',
+        description: 'Lihat ringkasan statistik platform.',
+        inputText: '/statistik',
+      ),
+      const _AiChatCommand(
+        name: '/pengajuan',
+        description: 'Lihat pengajuan seller yang menunggu.',
+        inputText: '/pengajuan',
+      ),
+      const _AiChatCommand(
+        name: '/produk <kata kunci|semua>',
+        description:
+            'Cari produk; Super Admin dapat membaca semua kolom tabel products.',
+        inputText: '/produk ',
+      ),
+      const _AiChatCommand(
+        name: '/nonaktifkan <email/nama/ID>',
+        description: 'Siapkan penonaktifan akun; perlu persetujuan.',
+        inputText: '/nonaktifkan ',
+      ),
+      const _AiChatCommand(
+        name: '/aktifkan <email/nama/ID>',
+        description: 'Siapkan aktivasi akun; perlu persetujuan.',
+        inputText: '/aktifkan ',
+      ),
+      const _AiChatCommand(
+        name: '/hapus <email/nama/ID>',
+        description: 'Siapkan penghapusan permanen; perlu persetujuan.',
+        inputText: '/hapus ',
+      ),
+      const _AiChatCommand(
+        name: '/tambah-buyer <nama> <email/username Gmail>',
+        description:
+            'Username tanpa domain otomatis memakai @gmail.com; email harus aktif.',
+        inputText: '/tambah-buyer ',
+      ),
+      const _AiChatCommand(
+        name: '/aktifkan-semua-suspend',
+        description: 'Aktifkan kembali semua akun Buyer/Seller yang suspend.',
+        inputText: '/aktifkan-semua-suspend',
+      ),
+      const _AiChatCommand(
+        name: '/hapus-semua-suspend',
+        description: 'Hapus permanen semua akun Buyer/Seller yang suspend.',
+        inputText: '/hapus-semua-suspend',
+      ),
+      const _AiChatCommand(
+        name: '/hapus-semua-akun',
+        description:
+            'Hapus permanen semua akun Buyer/Seller aktif dan suspend.',
+        inputText: '/hapus-semua-akun',
+      ),
+    ],
+  ];
+
+  List<_AiChatCommand> get _commandSuggestions {
+    final input = _inputCtrl.text;
+    if (_isSending || !input.startsWith('/')) return const [];
+
+    final separator = input.indexOf(RegExp(r'\s'));
+    if (separator != -1) return const [];
+
+    final commandPrefix = input.toLowerCase();
+    return _availableCommands
+        .where((command) => command.name.startsWith(commandPrefix))
+        .toList(growable: false);
+  }
+
   @override
   void initState() {
     super.initState();
-    _messages = [
-      _ChatEntry(isUser: false, text: widget.welcomeMessage),
-    ];
+    _messages = [_ChatEntry(isUser: false, text: widget.welcomeMessage)];
   }
 
   @override
@@ -133,9 +236,215 @@ class _AiAssistantChatPanelState extends State<AiAssistantChatPanel> {
     });
   }
 
+  void _selectCommand(_AiChatCommand command) {
+    _inputCtrl.value = TextEditingValue(
+      text: command.inputText,
+      selection: TextSelection.collapsed(offset: command.inputText.length),
+    );
+    setState(() {});
+  }
+
+  Widget _buildCommandSuggestions() {
+    final suggestions = _commandSuggestions;
+    if (suggestions.isEmpty) return const SizedBox.shrink();
+
+    final listHeight = math.min(210.0, suggestions.length * 58.0);
+    return Container(
+      margin: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+      padding: const EdgeInsets.only(top: 6),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border.all(color: const Color(0xFFD8E1EF)),
+        borderRadius: BorderRadius.circular(10),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x140F172A),
+            blurRadius: 8,
+            offset: Offset(0, -2),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(12, 4, 12, 6),
+            child: Text(
+              'PERINTAH — pilih untuk mengisi kolom',
+              style: TextStyle(
+                color: Color(0xFF64748B),
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.3,
+              ),
+            ),
+          ),
+          SizedBox(
+            height: listHeight,
+            child: ListView.separated(
+              padding: EdgeInsets.zero,
+              itemCount: suggestions.length,
+              separatorBuilder: (_, _) => const Divider(
+                height: 1,
+                indent: 12,
+                endIndent: 12,
+                color: Color(0xFFE9EEF5),
+              ),
+              itemBuilder: (context, index) {
+                final command = suggestions[index];
+                return Material(
+                  color: Colors.transparent,
+                  child: ListTile(
+                    dense: true,
+                    visualDensity: const VisualDensity(vertical: -2),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                    leading: const Icon(
+                      Icons.terminal_rounded,
+                      color: Color(0xFF3157B7),
+                      size: 18,
+                    ),
+                    title: Text(
+                      command.name,
+                      style: const TextStyle(
+                        color: Color(0xFF172033),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    subtitle: Text(
+                      command.description,
+                      style: const TextStyle(
+                        color: Color(0xFF64748B),
+                        fontSize: 11,
+                      ),
+                    ),
+                    onTap: () => _selectCommand(command),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  bool _handleLocalCommand(String text) {
+    final command = text.trim().toLowerCase();
+    if (command == '/clear') {
+      _inputCtrl.clear();
+      setState(() {
+        _messages
+          ..clear()
+          ..add(_ChatEntry(isUser: false, text: widget.welcomeMessage));
+      });
+      _scrollToBottom();
+      return true;
+    }
+
+    if (command == '/help' || command == '/bantuan') {
+      _inputCtrl.clear();
+      final helpText = widget.enableSuperAdminCommands
+          ? '### Perintah Super Admin\n\n'
+                '- `/clear` — bersihkan percakapan ini.\n'
+                '- `/statistik` — ringkasan platform.\n'
+                '- `/pengajuan` — pengajuan seller yang menunggu.\n'
+                '- `/produk <kata kunci|semua>` — cari produk; Super Admin dapat melihat semua kolom dan memakai `semua` untuk seluruh data.\n'
+                '- `/nonaktifkan <email/nama/ID>` — siapkan penonaktifan akun.\n'
+                '- `/aktifkan <email/nama/ID>` — siapkan aktivasi akun.\n'
+                '- `/hapus <email/nama/ID>` — siapkan penghapusan permanen.\n\n'
+                '- `/tambah-buyer <nama> <email/username Gmail>` — username tanpa domain otomatis memakai `@gmail.com`; email harus aktif.\n'
+                '- `/aktifkan-semua-suspend` — aktifkan semua Buyer/Seller yang suspend.\n'
+                '- `/hapus-semua-suspend` — hapus permanen semua Buyer/Seller yang suspend.\n'
+                '- `/hapus-semua-akun` — hapus permanen semua akun Buyer/Seller, aktif maupun suspend.\n\n'
+                'Super Admin selalu dikecualikan. Aksi massal menampilkan jumlah dan pratinjau target; '
+                'penghapusan permanen beserta data terkait memerlukan persetujuan pada kartu konfirmasi. '
+                'Undangan Buyer dikirim setelah disetujui; pengguna membuat password sendiri.'
+          : 'Perintah tersedia: `/clear` untuk membersihkan percakapan dan '
+                '`/help` untuk melihat bantuan.';
+      setState(() {
+        _messages.add(_ChatEntry(isUser: true, text: text));
+        _messages.add(_ChatEntry(isUser: false, text: helpText));
+      });
+      _scrollToBottom();
+      return true;
+    }
+    return false;
+  }
+
+  String? _expandSuperAdminCommand(String text) {
+    if (!text.startsWith('/')) return text;
+
+    if (!widget.enableSuperAdminCommands) return null;
+
+    final commandEnd = text.indexOf(RegExp(r'\s'));
+    final command = (commandEnd == -1 ? text : text.substring(0, commandEnd))
+        .toLowerCase();
+    final argument = commandEnd == -1 ? '' : text.substring(commandEnd).trim();
+    switch (command) {
+      case '/statistik':
+      case '/stats':
+        return 'Tampilkan ringkasan statistik platform.';
+      case '/pengajuan':
+      case '/pending':
+        return 'Tampilkan pengajuan seller yang masih menunggu.';
+      case '/produk':
+        return argument.isEmpty || argument.toLowerCase() == 'semua'
+            ? 'Ambil seluruh data produk dari tabel products untuk Super Admin, sertakan semua kolom yang tersedia, dan lanjutkan setiap halaman sampai semua data didapat.'
+            : 'Cari produk dengan kata kunci "$argument" dan tampilkan semua kolom datanya untuk Super Admin.';
+      case '/nonaktifkan':
+      case '/suspend':
+        return argument.isEmpty
+            ? null
+            : 'Siapkan penonaktifan akun $argument. Tampilkan kartu konfirmasi dan jangan lakukan perubahan sebelum disetujui.';
+      case '/aktifkan':
+      case '/activate':
+        return argument.isEmpty
+            ? null
+            : 'Siapkan pengaktifan kembali akun $argument. Tampilkan kartu konfirmasi dan jangan lakukan perubahan sebelum disetujui.';
+      case '/hapus':
+      case '/delete':
+        return argument.isEmpty
+            ? null
+            : 'Siapkan penghapusan permanen akun $argument. Tampilkan kartu konfirmasi dan jangan lakukan penghapusan sebelum disetujui.';
+      case '/tambah-buyer':
+        return argument.isEmpty
+            ? null
+            : 'Siapkan undangan akun Buyer untuk $argument. Jika email hanya username tanpa @, tambahkan @gmail.com dan jelaskan alamat lengkapnya. Pastikan nama dan email jelas; jelaskan validasi dengan spesifik bila gagal. Tampilkan kartu konfirmasi dan jangan kirim undangan sebelum disetujui.';
+      case '/aktifkan-semua-suspend':
+        return 'Siapkan aktivasi kembali semua akun Buyer/Seller berstatus SUSPENDED. Tampilkan jumlah dan pratinjau target, lalu tunggu persetujuan.';
+      case '/hapus-semua-suspend':
+        return 'Siapkan penghapusan permanen semua akun Buyer/Seller berstatus SUSPENDED beserta data terkait. Super Admin harus dikecualikan. Tampilkan jumlah dan pratinjau target, lalu tunggu persetujuan.';
+      case '/hapus-semua-akun':
+        return 'Siapkan penghapusan permanen semua akun Buyer/Seller berstatus ACTIVE atau SUSPENDED beserta data terkait. Super Admin harus dikecualikan. Tampilkan jumlah dan pratinjau target, lalu tunggu persetujuan.';
+      default:
+        return null;
+    }
+  }
+
   Future<void> _sendMessage([String? preset]) async {
     final text = (preset ?? _inputCtrl.text).trim();
     if (text.isEmpty || _isSending) return;
+
+    if (_handleLocalCommand(text)) return;
+    final requestText = _expandSuperAdminCommand(text);
+    if (requestText == null) {
+      _inputCtrl.clear();
+      setState(() {
+        _messages.add(_ChatEntry(isUser: true, text: text));
+        _messages.add(
+          const _ChatEntry(
+            isUser: false,
+            text:
+                'Perintah tidak dikenal atau argumennya belum diisi. '
+                'Ketik `/help` untuk melihat daftar perintah.',
+          ),
+        );
+      });
+      _scrollToBottom();
+      return;
+    }
 
     final token = _resolveAccessToken();
     if (token == null || token.isEmpty) {
@@ -155,12 +464,7 @@ class _AiAssistantChatPanelState extends State<AiAssistantChatPanel> {
     final historyPayload = _messages
         .skip(1) // lewati pesan sapaan awal
         .where((m) => !m.isError)
-        .map(
-          (m) => {
-            'role': m.isUser ? 'user' : 'assistant',
-            'text': m.text,
-          },
-        )
+        .map((m) => {'role': m.isUser ? 'user' : 'assistant', 'text': m.text})
         .toList(growable: false);
 
     if (preset == null) _inputCtrl.clear();
@@ -180,7 +484,7 @@ class _AiAssistantChatPanelState extends State<AiAssistantChatPanel> {
               'Content-Type': 'application/json',
             },
             body: jsonEncode({
-              'message': text,
+              'message': requestText,
               'history': historyPayload,
             }),
           )
@@ -199,10 +503,10 @@ class _AiAssistantChatPanelState extends State<AiAssistantChatPanel> {
         final rawPending = decoded['pending_actions'];
         final pending = rawPending is List<dynamic>
             ? rawPending
-                .whereType<Map<String, dynamic>>()
-                .map(_PendingAiAction.fromJson)
-                .where((a) => a.id.isNotEmpty)
-                .toList(growable: false)
+                  .whereType<Map<String, dynamic>>()
+                  .map(_PendingAiAction.fromJson)
+                  .where((a) => a.id.isNotEmpty)
+                  .toList(growable: false)
             : const <_PendingAiAction>[];
         setState(() {
           _messages.add(
@@ -217,8 +521,8 @@ class _AiAssistantChatPanelState extends State<AiAssistantChatPanel> {
       } else {
         final detail =
             decoded is Map<String, dynamic> && decoded['detail'] is String
-                ? decoded['detail'] as String
-                : 'Gagal menghubungi AI (HTTP ${response.statusCode}).';
+            ? decoded['detail'] as String
+            : 'Gagal menghubungi AI (HTTP ${response.statusCode}).';
         setState(() {
           _messages.add(_ChatEntry(isUser: false, text: detail, isError: true));
         });
@@ -271,8 +575,9 @@ class _AiAssistantChatPanelState extends State<AiAssistantChatPanel> {
     });
 
     try {
-      final uri = Uri.parse(widget.backendApiUrl)
-          .resolve('/api/v1/ai/actions/${action.id}/decision');
+      final uri = Uri.parse(
+        widget.backendApiUrl,
+      ).resolve('/api/v1/ai/actions/${action.id}/decision');
       final response = await http
           .post(
             uri,
@@ -292,8 +597,9 @@ class _AiAssistantChatPanelState extends State<AiAssistantChatPanel> {
         final msg = (decoded['message'] ?? '').toString().trim();
         final approved = decision == 'approve';
         setState(() {
-          action.state =
-              approved ? _ApprovalState.approved : _ApprovalState.rejected;
+          action.state = approved
+              ? _ApprovalState.approved
+              : _ApprovalState.rejected;
           action.statusNote = msg;
           _messages.add(
             _ChatEntry(
@@ -301,9 +607,10 @@ class _AiAssistantChatPanelState extends State<AiAssistantChatPanel> {
               text: msg.isNotEmpty
                   ? msg
                   : approved
-                      ? 'Aksi disetujui dan berhasil dieksekusi.'
-                      : 'Aksi ditolak. Database tidak diubah.',
+                  ? 'Aksi disetujui dan berhasil dieksekusi.'
+                  : 'Aksi ditolak. Database tidak diubah.',
               toolsUsed: approved ? [action.toolName] : const [],
+              isSuccess: approved,
             ),
           );
         });
@@ -311,8 +618,8 @@ class _AiAssistantChatPanelState extends State<AiAssistantChatPanel> {
       } else {
         final detail =
             decoded is Map<String, dynamic> && decoded['detail'] is String
-                ? decoded['detail'] as String
-                : 'Gagal memproses keputusan (HTTP ${response.statusCode}).';
+            ? decoded['detail'] as String
+            : 'Gagal memproses keputusan (HTTP ${response.statusCode}).';
         setState(() {
           action.state = _ApprovalState.failed;
           action.statusNote = detail;
@@ -339,75 +646,95 @@ class _AiAssistantChatPanelState extends State<AiAssistantChatPanel> {
     final bool isApproved = action.state == _ApprovalState.approved;
     final bool isRejected = action.state == _ApprovalState.rejected;
     final bool isFailed = action.state == _ApprovalState.failed;
+    final bool hasSolidStatusColor = isApproved || isFailed;
+    final bool isPermanentDelete = {
+      'hapus_pengguna',
+      'hapus_semua_akun_suspend',
+      'hapus_semua_akun',
+    }.contains(action.toolName);
 
-    Color borderColor = const Color(0xFFF59E0B);
-    Color badgeBg = const Color(0xFFFEF3C7);
-    Color badgeFg = const Color(0xFF92400E);
-    IconData badgeIcon = Icons.verified_user_outlined;
-    String badgeText = 'Persetujuan Diperlukan (Human-in-the-Loop)';
+    Color borderColor = const Color(0xFF9CA3AF);
+    Color badgeBg = const Color(0xFFD1D5DB);
+    Color badgeFg = const Color(0xFF475569);
+    IconData badgeIcon = Icons.hourglass_empty;
+    String badgeText = isProcessing
+        ? 'Sedang diproses'
+        : 'Menunggu persetujuan';
 
     if (isApproved) {
       borderColor = const Color(0xFF16A34A);
-      badgeBg = const Color(0xFFDCFCE7);
-      badgeFg = const Color(0xFF166534);
-      badgeIcon = Icons.check_circle_outline;
-      badgeText = 'Disetujui & Dieksekusi';
     } else if (isRejected) {
       borderColor = const Color(0xFF94A3B8);
-      badgeBg = const Color(0xFFF1F5F9);
-      badgeFg = const Color(0xFF475569);
       badgeIcon = Icons.cancel_outlined;
-      badgeText = 'Ditolak — Database Tidak Diubah';
+      badgeText = 'Ditolak';
     } else if (isFailed) {
       borderColor = const Color(0xFFDC2626);
-      badgeBg = const Color(0xFFFEE2E2);
-      badgeFg = const Color(0xFF991B1B);
+      badgeBg = const Color(0xFFB91C1C);
+      badgeFg = Colors.white;
       badgeIcon = Icons.error_outline;
-      badgeText = 'Gagal Dieksekusi';
+      badgeText = 'Gagal dieksekusi';
     }
+    final cardTextColor = hasSolidStatusColor
+        ? Colors.white
+        : const Color(0xFF0F172A);
+    final cardBackground = isApproved
+        ? const Color(0xFF16A34A)
+        : isFailed
+        ? const Color(0xFFDC2626)
+        : isPending
+        ? const Color(0xFFE5E7EB)
+        : const Color(0xFFF8FAFC);
 
     return Container(
+      key: ValueKey('ai-approval-card-${action.id}'),
       margin: const EdgeInsets.only(top: 10),
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: cardBackground,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: borderColor, width: 1.2),
+        border: hasSolidStatusColor
+            ? null
+            : Border.all(color: borderColor, width: 1.2),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: badgeBg,
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(badgeIcon, size: 13, color: badgeFg),
-                const SizedBox(width: 5),
-                Flexible(
-                  child: Text(
-                    badgeText,
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                      color: badgeFg,
+          if (!isApproved) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: badgeBg,
+                borderRadius: BorderRadius.circular(6),
+                border: isPending
+                    ? Border.all(color: const Color(0xFF6B7280))
+                    : null,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(badgeIcon, size: 13, color: badgeFg),
+                  const SizedBox(width: 5),
+                  Flexible(
+                    child: Text(
+                      badgeText,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: badgeFg,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 8),
+            const SizedBox(height: 8),
+          ],
           Text(
             action.title,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w700,
-              color: Color(0xFF0F172A),
+              color: cardTextColor,
             ),
           ),
           if (action.details.isNotEmpty) ...[
@@ -422,19 +749,16 @@ class _AiAssistantChatPanelState extends State<AiAssistantChatPanel> {
                       width: 96,
                       child: Text(
                         '${d.key}:',
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          color: Color(0xFF64748B),
-                        ),
+                        style: TextStyle(fontSize: 11.5, color: cardTextColor),
                       ),
                     ),
                     Expanded(
                       child: Text(
                         d.value,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w600,
-                          color: Color(0xFF1E293B),
+                          color: cardTextColor,
                         ),
                       ),
                     ),
@@ -474,7 +798,10 @@ class _AiAssistantChatPanelState extends State<AiAssistantChatPanel> {
                     onPressed: () => _decideAction(action, 'reject'),
                     child: const Text(
                       'Tolak',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ),
@@ -483,15 +810,22 @@ class _AiAssistantChatPanelState extends State<AiAssistantChatPanel> {
                   flex: 2,
                   child: FilledButton(
                     style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFF16A34A),
+                      backgroundColor: isPermanentDelete
+                          ? const Color(0xFFB91C1C)
+                          : const Color(0xFF16A34A),
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       minimumSize: const Size(0, 34),
                     ),
                     onPressed: () => _decideAction(action, 'approve'),
-                    child: const Text(
-                      'Setujui & Eksekusi',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                    child: Text(
+                      isPermanentDelete
+                          ? 'Setujui & Hapus'
+                          : 'Setujui & Eksekusi',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ),
@@ -501,10 +835,7 @@ class _AiAssistantChatPanelState extends State<AiAssistantChatPanel> {
             const SizedBox(height: 6),
             Text(
               action.statusNote!,
-              style: const TextStyle(
-                fontSize: 11.5,
-                color: Color(0xFFB91C1C),
-              ),
+              style: TextStyle(fontSize: 11.5, color: cardTextColor),
             ),
           ],
         ],
@@ -523,47 +854,98 @@ class _AiAssistantChatPanelState extends State<AiAssistantChatPanel> {
         children: [
           Container(
             color: widget.headerColor,
-            padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+            padding: EdgeInsets.fromLTRB(
+              widget.onResizeUpdate == null ? 16 : 8,
+              12,
+              8,
+              12,
+            ),
             child: Row(
               children: [
-                const CircleAvatar(
-                  radius: 18,
-                  backgroundColor: Color(0x33FFFFFF),
-                  child: Icon(
-                    Icons.auto_awesome_outlined,
-                    color: Colors.white,
-                    size: 19,
+                if (widget.onResizeUpdate != null)
+                  Tooltip(
+                    message: 'Ubah ukuran chat',
+                    child: GestureDetector(
+                      onPanUpdate: widget.onResizeUpdate,
+                      behavior: HitTestBehavior.opaque,
+                      child: MouseRegion(
+                        cursor: SystemMouseCursors.resizeUpLeft,
+                        child: const Padding(
+                          padding: EdgeInsets.all(8),
+                          child: Icon(
+                            Icons.open_in_full,
+                            color: Colors.white,
+                            size: 15,
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 10),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'AI Assistant',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                        ),
+                  child: GestureDetector(
+                    onPanUpdate: widget.onDragUpdate,
+                    behavior: HitTestBehavior.opaque,
+                    child: MouseRegion(
+                      cursor: widget.onDragUpdate == null
+                          ? MouseCursor.defer
+                          : SystemMouseCursors.move,
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            key: widget.assistantLogoAsset == null
+                                ? null
+                                : const ValueKey('superadmin_ai_chat_logo'),
+                            radius: 18,
+                            backgroundColor: widget.assistantLogoAsset == null
+                                ? const Color(0x33FFFFFF)
+                                : Colors.white,
+                            child: widget.assistantLogoAsset == null
+                                ? const Icon(
+                                    Icons.auto_awesome_outlined,
+                                    color: Colors.white,
+                                    size: 19,
+                                  )
+                                : Image.asset(
+                                    widget.assistantLogoAsset!,
+                                    width: 34,
+                                    height: 34,
+                                    fit: BoxFit.contain,
+                                  ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'AI Assistant',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  widget.subtitle,
+                                  style: const TextStyle(
+                                    color: Color(0xFFDCE7FF),
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Tutup chat AI',
+                            onPressed: widget.onClose,
+                            color: Colors.white,
+                            icon: const Icon(Icons.close),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        widget.subtitle,
-                        style: const TextStyle(
-                          color: Color(0xFFDCE7FF),
-                          fontSize: 11,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
-                IconButton(
-                  tooltip: 'Tutup chat AI',
-                  onPressed: widget.onClose,
-                  color: Colors.white,
-                  icon: const Icon(Icons.close),
                 ),
               ],
             ),
@@ -603,59 +985,119 @@ class _AiAssistantChatPanelState extends State<AiAssistantChatPanel> {
                     );
                   }
                   final entry = _messages[index];
-                  return Align(
-                    alignment: entry.isUser
-                        ? Alignment.centerRight
-                        : Alignment.centerLeft,
-                    child: Container(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      padding: const EdgeInsets.all(12),
-                      constraints: const BoxConstraints(maxWidth: 320),
-                      decoration: BoxDecoration(
-                        color: entry.isUser
-                            ? widget.headerColor
-                            : entry.isError
-                                ? const Color(0xFFFEF2F2)
+                  return LayoutBuilder(
+                    builder: (context, constraints) {
+                      final maxBubbleWidth =
+                          constraints.maxWidth * (entry.isUser ? 0.78 : 0.94);
+                      final messageColor = entry.isUser
+                          ? Colors.white
+                          : entry.isError
+                          ? Colors.white
+                          : entry.isSuccess
+                          ? const Color(0xFF15803D)
+                          : const Color(0xFF172033);
+
+                      return Align(
+                        alignment: entry.isUser
+                            ? Alignment.centerRight
+                            : Alignment.centerLeft,
+                        child: Container(
+                          key: entry.isSuccess
+                              ? ValueKey('ai-success-message-$index')
+                              : null,
+                          margin: const EdgeInsets.only(bottom: 10),
+                          padding: const EdgeInsets.all(12),
+                          constraints: BoxConstraints(maxWidth: maxBubbleWidth),
+                          decoration: BoxDecoration(
+                            color: entry.isUser
+                                ? widget.headerColor
+                                : entry.isError
+                                ? const Color(0xFFDC2626)
+                                : entry.isSuccess
+                                ? null
                                 : Colors.white,
-                        border: entry.isUser
-                            ? null
-                            : Border.all(
-                                color: entry.isError
-                                    ? const Color(0xFFFECACA)
-                                    : const Color(0xFFE5EAF3),
-                              ),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            entry.text,
-                            style: TextStyle(
-                              color: entry.isUser
-                                  ? Colors.white
-                                  : entry.isError
-                                      ? const Color(0xFFB91C1C)
-                                      : const Color(0xFF172033),
-                              fontSize: 13,
-                              height: 1.45,
-                            ),
+                            border:
+                                entry.isUser || entry.isError || entry.isSuccess
+                                ? null
+                                : Border.all(color: const Color(0xFFE5EAF3)),
+                            borderRadius: BorderRadius.circular(10),
                           ),
-                          if (entry.pendingActions.isNotEmpty)
-                            ...entry.pendingActions.map(_buildApprovalCard),
-                          if (entry.toolsUsed.isNotEmpty) ...[
-                            const SizedBox(height: 6),
-                            Text(
-                              'Data diakses: ${entry.toolsUsed.join(', ')}',
-                              style: const TextStyle(
-                                fontSize: 10,
-                                color: Colors.black45,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (entry.isUser || entry.isError)
+                                Text(
+                                  entry.text,
+                                  style: TextStyle(
+                                    color: messageColor,
+                                    fontSize: 13,
+                                    height: 1.45,
+                                  ),
+                                )
+                              else
+                                MarkdownBody(
+                                  data: entry.text,
+                                  selectable: true,
+                                  styleSheet:
+                                      MarkdownStyleSheet.fromTheme(
+                                        Theme.of(context),
+                                      ).copyWith(
+                                        p: TextStyle(
+                                          color: messageColor,
+                                          fontSize: 13,
+                                          height: 1.45,
+                                        ),
+                                        h1: const TextStyle(
+                                          color: Color(0xFF172033),
+                                          fontSize: 18,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                        h2: const TextStyle(
+                                          color: Color(0xFF172033),
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                        h3: const TextStyle(
+                                          color: Color(0xFF172033),
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                        listBullet: TextStyle(
+                                          color: messageColor,
+                                          fontSize: 13,
+                                        ),
+                                        code: const TextStyle(
+                                          color: Color(0xFF334155),
+                                          fontFamily: 'monospace',
+                                          fontSize: 12,
+                                          backgroundColor: Color(0xFFF1F5F9),
+                                        ),
+                                        codeblockDecoration: BoxDecoration(
+                                          color: const Color(0xFFF1F5F9),
+                                          borderRadius: BorderRadius.circular(
+                                            6,
+                                          ),
+                                        ),
+                                        blockSpacing: 8,
+                                      ),
+                                ),
+                              if (entry.pendingActions.isNotEmpty)
+                                ...entry.pendingActions.map(_buildApprovalCard),
+                              if (entry.toolsUsed.isNotEmpty) ...[
+                                const SizedBox(height: 6),
+                                Text(
+                                  'Data diakses: ${entry.toolsUsed.join(', ')}',
+                                  style: const TextStyle(
+                                    fontSize: 10,
+                                    color: Colors.black45,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      );
+                    },
                   );
                 },
               ),
@@ -679,6 +1121,7 @@ class _AiAssistantChatPanelState extends State<AiAssistantChatPanel> {
                     .toList(),
               ),
             ),
+          _buildCommandSuggestions(),
           const Divider(height: 1, color: Color(0xFFE5EAF3)),
           Padding(
             padding: const EdgeInsets.all(10),
@@ -689,9 +1132,11 @@ class _AiAssistantChatPanelState extends State<AiAssistantChatPanel> {
                     controller: _inputCtrl,
                     enabled: !_isSending,
                     textInputAction: TextInputAction.send,
+                    onChanged: (_) => setState(() {}),
                     onSubmitted: (_) => _sendMessage(),
                     decoration: const InputDecoration(
-                      hintText: 'Tanya AI tentang produk, stok, atau pesanan...',
+                      hintText:
+                          'Tanya AI tentang produk, stok, atau pesanan...',
                       isDense: true,
                       border: OutlineInputBorder(),
                     ),

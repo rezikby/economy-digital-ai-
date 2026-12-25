@@ -1,1 +1,422 @@
-{}
+{
+  "f0f3e5f1-7151-4653-8085-8a70c0f188f2": {
+    "id": "f0f3e5f1-7151-4653-8085-8a70c0f188f2",
+    "user_id": "c8fa69cc-86f9-4681-8b75-27994d8e9bf0",
+    "user_name": "rezikobay75@gmail.com",
+    "user_email": "rezikobay75@gmail.com",
+    "role": "superadmin",
+    "tool_name": "buat_pengguna_buyer",
+    "title": "Konfirmasi Undangan Akun Buyer",
+    "summary": "Kirim undangan akun Buyer kepada aku (aku2314@gmail.com).",
+    "details": [
+      {
+        "label": "Jenis akun",
+        "value": "Buyer"
+      },
+      {
+        "label": "Nama",
+        "value": "aku"
+      },
+      {
+        "label": "Email",
+        "value": "aku2314@gmail.com"
+      },
+      {
+        "label": "Cara aktivasi",
+        "value": "Undangan email dikirim setelah disetujui; pengguna membuat password sendiri."
+      },
+      {
+        "label": "Password",
+        "value": "Tidak dibuat atau ditampilkan oleh AI."
+      }
+    ],
+    "payload": {
+      "name": "aku",
+      "email": "aku2314@gmail.com"
+    },
+    "status": "APPROVED",
+    "created_at": "2026-12-25T11:47:00.877635+00:00",
+    "expires_at": "2026-12-25T12:02:00.877635+00:00",
+    "resolved_at": "2026-12-25T11:47:42.013202+00:00"
+  },
+  "c60c465e-83d5-4b66-9479-101a8bffa9b8": {
+    "id": "c60c465e-83d5-4b66-9479-101a8bffa9b8",
+    "user_id": "c8fa69cc-86f9-4681-8b75-27994d8e9bf0",
+    "user_name": "rezikobay75@gmail.com",
+    "user_email": "rezikobay75@gmail.com",
+    "role": "superadmin",
+    "tool_name": "buat_pengguna_buyer",
+    "title": "Konfirmasi Undangan Akun Buyer",
+    "summary": "Kirim undangan akun Buyer kepada rezi (rezikobay1@gmail.com).",
+    "details": [
+      {
+        "label": "Jenis akun",
+        "value": "Buyer"
+      },
+      {
+        "label": "Nama",
+        "value": "rezi"
+      },
+      {
+        "label": "Email",
+        "value": "rezikobay1@gmail.com"
+      },
+      {
+        "label": "Cara aktivasi",
+        "value": "Undangan email dikirim setelah disetujui; pengguna membuat password sendiri."
+      },
+      {
+        "label": "Password",
+        "value": "Tidak dibuat atau ditampilkan oleh AI."
+      }
+    ],
+    "payload": {
+      "name": "rezi",
+      "email": "rezikobay1@gmail.com"
+    },
+    "status": "APPROVED",
+    "created_at": "2026-12-25T11:48:30.809023+00:00",
+    "expires_at": "2026-12-25T12:03:30.809023+00:00",
+    "resolved_at": "2026-12-25T11:48:57.430420+00:00"
+  },
+  "faf6949a-a7a0-45f4-8cff-3177f890d4fc": {
+    "id": "faf6949a-a7a0-45f4-8cff-3177f890d4fc",
+    "user_id": "c8fa69cc-86f9-4681-8b75-27994d8e9bf0",
+    "user_name": "rezikobay75@gmail.com",
+    "user_email": "rezikobay75@gmail.com",
+    "role": "superadmin",
+    "tool_name": "buat_pengguna_buyer",
+    "title": "Konfirmasi Undangan Akun Buyer",
+    "summary": "Kirim undangan akun Buyer kepada mita (mitayuliana@gmail.com).",
+    "details": [
+      {
+        "label": "Jenis akun",
+        "value": "Buyer"
+      },
+      {
+        "label": "Nama",
+        "value": "mita"
+      },
+      {
+        "label": "Email",
+        "value": "mitayuliana@gmail.com"
+      },
+      {
+        "label": "Cara aktivasi",
+        "value": "Undangan email dikirim setelah disetujui; pengguna membuat password sendiri."
+      },
+      {
+        "label": "Password",
+        "value": "Tidak dibuat atau ditampilkan oleh AI."
+      }
+    ],
+    "payload": {
+      "name": "mita",
+      "email": "mitayuliana@gmail.com"
+    },
+    "status": "APPROVED",
+    "created_at": "2026-12-25T11:49:49.298701+00:00",
+    "expires_at": "2026-12-25T12:04:49.298701+00:00",
+    "resolved_at": "2026-12-25T11:50:04.941938+00:00"
+  },
+  "9c4b3f95-7e88-451d-9871-452a19d41a9e": {
+    "id": "9c4b3f95-7e88-451d-9871-452a19d41a9e",
+    "user_id": "c8fa69cc-86f9-4681-8b75-27994d8e9bf0",
+    "user_name": "rezikobay75@gmail.com",
+    "user_email": "rezikobay75@gmail.com",
+    "role": "superadmin",
+    "tool_name": "hapus_semua_akun",
+    "title": "Konfirmasi Hapus Semua Akun Buyer/Seller",
+    "summary": "Konfirmasi Hapus Semua Akun Buyer/Seller: 3 akun. Cakupan: Semua akun Buyer/Seller, baik ACTIVE maupun SUSPENDED.",
+    "details": [
+      {
+        "label": "Cakupan",
+        "value": "Semua akun Buyer/Seller, baik ACTIVE maupun SUSPENDED"
+      },
+      {
+        "label": "Jumlah akun",
+        "value": "3"
+      },
+      {
+        "label": "Target 1",
+        "value": "aku (aku2314@gmail.com) — Buyer, ACTIVE"
+      },
+      {
+        "label": "Target 2",
+        "value": "rezi (rezikobay1@gmail.com) — Buyer, ACTIVE"
+      },
+      {
+        "label": "Target 3",
+        "value": "mita (mitayuliana@gmail.com) — Buyer, ACTIVE"
+      },
+      {
+        "label": "Dampak",
+        "value": "Akun Auth, profil, bisnis/produk Seller, penawaran, pesanan, pembayaran, dan detail transaksi terkait akan dihapus permanen."
+      },
+      {
+        "label": "Persetujuan",
+        "value": "Satu persetujuan ini menghapus seluruh 3 akun dalam cakupan. Tidak dapat dibatalkan."
+      }
+    ],
+    "payload": {
+      "target_user_ids": [
+        "03bba934-5f99-43e0-9d3e-86e0bbe3f076",
+        "4531852e-fb5c-4480-8d4d-90c33dd2abaf",
+        "bdc76d4f-d310-468f-ac2d-5e58141791cf"
+      ],
+      "bulk_operation": "delete_all"
+    },
+    "status": "APPROVED",
+    "created_at": "2026-12-25T11:51:12.890667+00:00",
+    "expires_at": "2026-12-25T12:06:12.890667+00:00",
+    "resolved_at": "2026-12-25T11:52:04.610646+00:00"
+  },
+  "83c93fc3-ee1b-4f45-9b66-aba2ed6deaca": {
+    "id": "83c93fc3-ee1b-4f45-9b66-aba2ed6deaca",
+    "user_id": "c8fa69cc-86f9-4681-8b75-27994d8e9bf0",
+    "user_name": "rezikobay75@gmail.com",
+    "user_email": "rezikobay75@gmail.com",
+    "role": "superadmin",
+    "tool_name": "proses_pengajuan_seller",
+    "title": "Konfirmasi Verifikasi Penjual",
+    "summary": "Setujui Pengajuan (APPROVED) untuk 'pasar kite'.",
+    "details": [
+      {
+        "label": "Nama Usaha",
+        "value": "pasar kite"
+      },
+      {
+        "label": "Kategori",
+        "value": "Pertanian"
+      },
+      {
+        "label": "Alamat",
+        "value": "jl nelayan"
+      },
+      {
+        "label": "Keputusan",
+        "value": "APPROVED"
+      }
+    ],
+    "payload": {
+      "application_id": "551b954d-f675-4df3-a06f-2d49331562da",
+      "new_status": "APPROVED"
+    },
+    "status": "APPROVED",
+    "created_at": "2026-12-25T12:16:02.148413+00:00",
+    "expires_at": "2026-12-25T12:31:02.148413+00:00",
+    "resolved_at": "2026-12-25T12:16:08.437034+00:00"
+  },
+  "138dad2b-0a83-43c7-bedc-fdd6e9c7fc6f": {
+    "id": "138dad2b-0a83-43c7-bedc-fdd6e9c7fc6f",
+    "user_id": "c8fa69cc-86f9-4681-8b75-27994d8e9bf0",
+    "user_name": "rezikobay75@gmail.com",
+    "user_email": "rezikobay75@gmail.com",
+    "role": "superadmin",
+    "tool_name": "hapus_pengguna",
+    "title": "Konfirmasi Hapus Permanen Pengguna",
+    "summary": "Hapus permanen akun Kolot (test20@gmail.com).",
+    "details": [
+      {
+        "label": "Jenis akun",
+        "value": "Buyer"
+      },
+      {
+        "label": "Nama",
+        "value": "Kolot"
+      },
+      {
+        "label": "Email",
+        "value": "test20@gmail.com"
+      },
+      {
+        "label": "ID akun",
+        "value": "45c73dee-2e18-48a0-a513-16adbfdceb7d"
+      },
+      {
+        "label": "Dampak",
+        "value": "Akun, penawaran, pesanan, pembayaran, dan detail transaksi terkait akan dihapus permanen"
+      },
+      {
+        "label": "Tindakan",
+        "value": "Tidak dapat dibatalkan"
+      }
+    ],
+    "payload": {
+      "target_user_id": "45c73dee-2e18-48a0-a513-16adbfdceb7d"
+    },
+    "status": "APPROVED",
+    "created_at": "2026-12-25T13:24:19.957955+00:00",
+    "expires_at": "2026-12-25T13:39:19.957955+00:00",
+    "resolved_at": "2026-12-25T13:25:23.022042+00:00"
+  },
+  "dfaf727f-b3dd-4290-a86b-65ca1edecf5f": {
+    "id": "dfaf727f-b3dd-4290-a86b-65ca1edecf5f",
+    "user_id": "c8fa69cc-86f9-4681-8b75-27994d8e9bf0",
+    "user_name": "rezikobay75@gmail.com",
+    "user_email": "rezikobay75@gmail.com",
+    "role": "superadmin",
+    "tool_name": "hapus_pengguna",
+    "title": "Konfirmasi Hapus Permanen Pengguna",
+    "summary": "Hapus permanen akun patih (patih@gmaial.com).",
+    "details": [
+      {
+        "label": "Jenis akun",
+        "value": "Buyer"
+      },
+      {
+        "label": "Nama",
+        "value": "patih"
+      },
+      {
+        "label": "Email",
+        "value": "patih@gmaial.com"
+      },
+      {
+        "label": "ID akun",
+        "value": "880da322-530e-4f35-9b81-0de28996c455"
+      },
+      {
+        "label": "Dampak",
+        "value": "Akun, penawaran, pesanan, pembayaran, dan detail transaksi terkait akan dihapus permanen"
+      },
+      {
+        "label": "Tindakan",
+        "value": "Tidak dapat dibatalkan"
+      }
+    ],
+    "payload": {
+      "target_user_id": "880da322-530e-4f35-9b81-0de28996c455"
+    },
+    "status": "REJECTED",
+    "created_at": "2026-12-25T13:26:09.694818+00:00",
+    "expires_at": "2026-12-25T13:41:09.694818+00:00",
+    "resolved_at": "2026-12-25T13:26:28.115484+00:00"
+  },
+  "66244a21-42a7-4666-9052-a4968f0964ef": {
+    "id": "66244a21-42a7-4666-9052-a4968f0964ef",
+    "user_id": "c8fa69cc-86f9-4681-8b75-27994d8e9bf0",
+    "user_name": "rezikobay75@gmail.com",
+    "user_email": "rezikobay75@gmail.com",
+    "role": "superadmin",
+    "tool_name": "hapus_pengguna",
+    "title": "Konfirmasi Hapus Permanen Pengguna",
+    "summary": "Hapus permanen akun patih (patih@gmaial.com).",
+    "details": [
+      {
+        "label": "Jenis akun",
+        "value": "Buyer"
+      },
+      {
+        "label": "Nama",
+        "value": "patih"
+      },
+      {
+        "label": "Email",
+        "value": "patih@gmaial.com"
+      },
+      {
+        "label": "ID akun",
+        "value": "880da322-530e-4f35-9b81-0de28996c455"
+      },
+      {
+        "label": "Dampak",
+        "value": "Akun, penawaran, pesanan, pembayaran, dan detail transaksi terkait akan dihapus permanen"
+      },
+      {
+        "label": "Tindakan",
+        "value": "Tidak dapat dibatalkan"
+      }
+    ],
+    "payload": {
+      "target_user_id": "880da322-530e-4f35-9b81-0de28996c455"
+    },
+    "status": "APPROVED",
+    "created_at": "2026-12-25T13:27:31.595058+00:00",
+    "expires_at": "2026-12-25T13:42:31.595058+00:00",
+    "resolved_at": "2026-12-25T13:28:01.053527+00:00"
+  },
+  "8be71db2-cb35-4ba3-98fa-17365380e20c": {
+    "id": "8be71db2-cb35-4ba3-98fa-17365380e20c",
+    "user_id": "c8fa69cc-86f9-4681-8b75-27994d8e9bf0",
+    "user_name": "rezikobay75@gmail.com",
+    "user_email": "rezikobay75@gmail.com",
+    "role": "superadmin",
+    "tool_name": "buat_pengguna_buyer",
+    "title": "Konfirmasi Undangan Akun Buyer",
+    "summary": "Kirim undangan akun Buyer kepada rezi (rezi230107@gmail.com).",
+    "details": [
+      {
+        "label": "Jenis akun",
+        "value": "Buyer"
+      },
+      {
+        "label": "Nama",
+        "value": "rezi"
+      },
+      {
+        "label": "Email",
+        "value": "rezi230107@gmail.com"
+      },
+      {
+        "label": "Cara aktivasi",
+        "value": "Undangan email dikirim setelah disetujui; pengguna membuat password sendiri."
+      },
+      {
+        "label": "Password",
+        "value": "Tidak dibuat atau ditampilkan oleh AI."
+      }
+    ],
+    "payload": {
+      "name": "rezi",
+      "email": "rezi230107@gmail.com"
+    },
+    "status": "APPROVED",
+    "created_at": "2026-12-25T13:36:21.110490+00:00",
+    "expires_at": "2026-12-25T13:51:21.110490+00:00",
+    "resolved_at": "2026-12-25T13:36:34.060526+00:00"
+  },
+  "a3dcc2d9-d9f4-4d63-b354-1d548416eb53": {
+    "id": "a3dcc2d9-d9f4-4d63-b354-1d548416eb53",
+    "user_id": "c8fa69cc-86f9-4681-8b75-27994d8e9bf0",
+    "user_name": "rezikobay75@gmail.com",
+    "user_email": "rezikobay75@gmail.com",
+    "role": "superadmin",
+    "tool_name": "hapus_pengguna",
+    "title": "Konfirmasi Hapus Permanen Pengguna",
+    "summary": "Hapus permanen akun rezi (rezi230107@gmail.com).",
+    "details": [
+      {
+        "label": "Jenis akun",
+        "value": "Buyer"
+      },
+      {
+        "label": "Nama",
+        "value": "rezi"
+      },
+      {
+        "label": "Email",
+        "value": "rezi230107@gmail.com"
+      },
+      {
+        "label": "ID akun",
+        "value": "56e7f800-72bd-42f4-8ace-1d3b99f89033"
+      },
+      {
+        "label": "Dampak",
+        "value": "Akun, penawaran, pesanan, pembayaran, dan detail transaksi terkait akan dihapus permanen"
+      },
+      {
+        "label": "Tindakan",
+        "value": "Tidak dapat dibatalkan"
+      }
+    ],
+    "payload": {
+      "target_user_id": "56e7f800-72bd-42f4-8ace-1d3b99f89033"
+    },
+    "status": "REJECTED",
+    "created_at": "2026-12-25T13:38:57.035028+00:00",
+    "expires_at": "2026-12-25T13:53:57.035028+00:00",
+    "resolved_at": "2026-12-25T13:39:05.112051+00:00"
+  }
+}

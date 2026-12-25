@@ -25,7 +25,7 @@ class AdminDashboardController extends ChangeNotifier {
 
   void initialize() {
     loadDashboard();
-    _autoRefreshTimer = Timer.periodic(const Duration(seconds: 3), (_) {
+    _autoRefreshTimer = Timer.periodic(const Duration(seconds: 5), (_) {
       if (_isDashboardVisible &&
           !isSigningOut &&
           !_isDashboardRequestInProgress) {

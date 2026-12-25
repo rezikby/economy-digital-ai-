@@ -68,9 +68,30 @@ samples, guidance on mobile development, and a full API reference.
 # digital-economy-AI-agents
 
 
-untuk run front
-# flutter run -d chrome --web-port 5173
+## Menjalankan aplikasi lokal (Linux)
 
-untuk run backend
-# venv\Scripts\activate
-# uvicorn app.main:app --reload
+Jalankan backend dan frontend di terminal terpisah dari root repository.
+
+### Backend
+
+```bash
+cd backend
+test -f .env || cp .env.example .env  # isi konfigurasi Supabase di .env
+python3 -m venv .venv  # jalankan sekali jika virtual environment belum ada
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m uvicorn app.main:app --reload
+```
+
+Pastikan server berjalan dengan membuka `http://127.0.0.1:8000/health`.
+Jalankan perintah `pip install` di environment yang sama dengan Uvicorn; jika
+perintah `uvicorn` tidak ditemukan, `python -m uvicorn` akan menggunakan
+environment Python yang sedang aktif.
+
+### Frontend
+
+```bash
+cd frontend
+flutter pub get
+flutter run -d chrome --web-port 5173
+```

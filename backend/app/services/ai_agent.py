@@ -1,16 +1,24 @@
 import json
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
 from google import genai
 from google.genai import types
+from pydantic import ValidationError
 
 from app.core.config import settings
 from app.core.security import UserRole
-from app.db.supabase import SupabaseAPIError, supabase_service_request
+from app.db.supabase import (
+    SupabaseAPIError,
+    supabase_service_count,
+    supabase_service_page,
+    supabase_service_request,
+)
+from app.schemas.user_schema import UserInvite
 from app.services.seller_bank import get_seller_bank_account
 
 
@@ -18,6 +26,30 @@ _PENDING_ACTIONS_FILE = (
     Path(__file__).resolve().parents[2] / "data" / "ai_pending_actions.json"
 )
 _ACTION_TTL_MINUTES = 15
+_BULK_ACCOUNT_PAGE_SIZE = 500
+_BULK_ACCOUNT_PREVIEW_LIMIT = 25
+_ADMIN_PRODUCT_PAGE_SIZE = 100
+_ADMIN_PRODUCT_RESULT_LIMIT = 50
+_BULK_ACCOUNT_ACTIONS = {
+    "aktifkan_semua_akun_suspend": {
+        "operation": "activate_suspended",
+        "status": "SUSPENDED",
+        "title": "Konfirmasi Aktifkan Semua Akun Suspend",
+        "scope": "Semua akun Buyer/Seller berstatus SUSPENDED",
+    },
+    "hapus_semua_akun_suspend": {
+        "operation": "delete_suspended",
+        "status": "SUSPENDED",
+        "title": "Konfirmasi Hapus Semua Akun Suspend",
+        "scope": "Semua akun Buyer/Seller berstatus SUSPENDED",
+    },
+    "hapus_semua_akun": {
+        "operation": "delete_all",
+        "status": None,
+        "title": "Konfirmasi Hapus Semua Akun Buyer/Seller",
+        "scope": "Semua akun Buyer/Seller, baik ACTIVE maupun SUSPENDED",
+    },
+}
 
 
 def _safe_service_get(resource: str, params: dict[str, str]) -> list[dict[str, Any]]:
@@ -160,6 +192,760 @@ def _stage_pending_action(
     }
 
 
+def _validate_buyer_invite(name: str, email: str) -> UserInvite:
+    if not isinstance(name, str) or not isinstance(email, str):
+        raise ValueError("Nama dan email wajib diisi.")
+    normalized_email = email.strip().lower()
+    if normalized_email and "@" not in normalized_email:
+        normalized_email = f"{normalized_email}@gmail.com"
+    try:
+        invite = UserInvite(name=name.strip(), email=normalized_email)
+    except ValidationError as exc:
+        raise ValueError(
+            "Nama wajib 2–100 karakter. Masukkan username Gmail saja atau "
+            "alamat email lengkap yang aktif dan dapat menerima undangan."
+        ) from exc
+
+    local_part, _, domain = str(invite.email).rpartition("@")
+    # Match the Gmail username rule enforced by the current Supabase Auth validator.
+    if domain.lower() == "gmail.com" and len(local_part) < 6:
+        raise ValueError(
+            "Username Gmail sebelum @ harus minimal 6 karakter menurut "
+            "validasi Supabase Auth. Gunakan username Gmail 6 karakter atau "
+            "lebih, atau masukkan alamat email lain yang aktif."
+        )
+    return invite
+
+
+def _ensure_buyer_email_available(email: str) -> None:
+    existing_profiles = supabase_service_request(
+        "GET",
+        "rest/v1/profiles",
+        params={
+            "select": "id",
+            "email": f"eq.{email}",
+            "limit": "1",
+        },
+    )
+    if not isinstance(existing_profiles, list):
+        raise RuntimeError("Data profil untuk validasi email tidak valid.")
+    if existing_profiles:
+        raise ValueError("Email ini sudah digunakan. Gunakan alamat email lain.")
+
+
+def _find_managed_users(identifier: str) -> list[dict[str, Any]]:
+    identifier = identifier.strip()
+    if not identifier:
+        raise ValueError("Masukkan nama lengkap, email, atau ID akun.")
+
+    try:
+        user_id = str(uuid.UUID(identifier))
+    except ValueError:
+        user_id = ""
+
+    params = {
+        "select": (
+            "id,full_name,email,account_status,is_buyer,is_seller,is_superadmin"
+        ),
+        "is_superadmin": "eq.false",
+        "or": "(is_buyer.eq.true,is_seller.eq.true)",
+        "limit": "20",
+    }
+    if user_id:
+        params["id"] = f"eq.{user_id}"
+    else:
+        if len(identifier) < 3 or len(identifier) > 120 or not all(
+            char.isalnum() or char in " @._+-" for char in identifier
+        ):
+            raise ValueError(
+                "Gunakan nama lengkap, email, atau ID akun yang valid."
+            )
+        field = "email" if "@" in identifier else "full_name"
+        params[field] = f"eq.{identifier}"
+
+    profiles = supabase_service_request(
+        "GET",
+        "rest/v1/profiles",
+        params=params,
+    )
+    if not isinstance(profiles, list):
+        raise RuntimeError("Data akun dari database tidak valid.")
+    return [
+        profile
+        for profile in profiles
+        if profile.get("is_superadmin") is False
+        and (profile.get("is_buyer") is True or profile.get("is_seller") is True)
+    ]
+
+
+def _get_managed_user_businesses(user_id: str) -> list[dict[str, Any]]:
+    businesses = supabase_service_request(
+        "GET",
+        "rest/v1/businesses",
+        params={
+            "select": "id,name,business_category,address,phone",
+            "owner_id": f"eq.{user_id}",
+            "limit": "100",
+        },
+    )
+    if not isinstance(businesses, list):
+        raise RuntimeError("Data bisnis dari database tidak valid.")
+    return businesses
+
+
+def _list_bulk_managed_users(
+    *,
+    status: str | None,
+) -> list[dict[str, Any]]:
+    params = {
+        "select": (
+            "id,full_name,email,account_status,is_buyer,is_seller,"
+            "is_superadmin,role"
+        ),
+        "is_superadmin": "eq.false",
+        "or": "(is_buyer.eq.true,is_seller.eq.true)",
+        "order": "id.asc",
+    }
+    if status:
+        params["account_status"] = f"eq.{status}"
+
+    users: list[dict[str, Any]] = []
+    expected_total: int | None = None
+    while expected_total is None or len(users) < expected_total:
+        page, total = supabase_service_page(
+            "rest/v1/profiles",
+            params=params,
+            offset=len(users),
+            limit=_BULK_ACCOUNT_PAGE_SIZE,
+        )
+        if not isinstance(page, list):
+            raise RuntimeError("Data akun untuk aksi massal tidak valid.")
+        if expected_total is not None and total != expected_total:
+            raise RuntimeError(
+                "Daftar akun berubah saat disiapkan. Ulangi perintah agar "
+                "pratinjau tetap akurat."
+            )
+        expected_total = total
+        if not page and len(users) < expected_total:
+            raise RuntimeError(
+                "Daftar akun dari database tidak lengkap. Aksi massal "
+                "dibatalkan."
+            )
+        users.extend(page)
+
+    for profile in users:
+        if (
+            not isinstance(profile, dict)
+            or not str(profile.get("id") or "").strip()
+            or profile.get("is_superadmin") is not False
+            or profile.get("role") == UserRole.SUPERADMIN.value
+            or (
+                profile.get("is_buyer") is not True
+                and profile.get("is_seller") is not True
+            )
+        ):
+            raise RuntimeError(
+                "Data target memuat akun yang tidak memenuhi cakupan Buyer/"
+                "Seller. Aksi massal dibatalkan."
+            )
+        if status and str(profile.get("account_status") or "").upper() != status:
+            raise RuntimeError(
+                "Status akun berubah saat disiapkan. Ulangi perintah agar "
+                "pratinjau tetap akurat."
+            )
+    return users
+
+
+def _list_admin_products() -> list[dict[str, Any]]:
+    params = {
+        "select": "*",
+        "order": "created_at.desc",
+    }
+    products: list[dict[str, Any]] = []
+    expected_total: int | None = None
+
+    while expected_total is None or len(products) < expected_total:
+        page, total = supabase_service_page(
+            "rest/v1/products",
+            params=params,
+            offset=len(products),
+            limit=_ADMIN_PRODUCT_PAGE_SIZE,
+        )
+        if not isinstance(page, list) or not all(
+            isinstance(product, dict) for product in page
+        ):
+            raise RuntimeError("Data produk dari database tidak valid.")
+        if expected_total is not None and total != expected_total:
+            raise RuntimeError(
+                "Daftar produk berubah saat dibaca. Ulangi perintah agar "
+                "hasilnya akurat."
+            )
+        expected_total = total
+        if not page and len(products) < expected_total:
+            raise RuntimeError(
+                "Data produk dari database tidak lengkap. Pengambilan "
+                "dibatalkan."
+            )
+        products.extend(page)
+
+    return products
+
+
+def _get_platform_summary() -> dict[str, int]:
+    queries = (
+        ("total_users", "rest/v1/profiles", {"select": "id"}),
+        (
+            "total_sellers",
+            "rest/v1/profiles",
+            {"select": "id", "is_seller": "eq.true"},
+        ),
+        ("total_products", "rest/v1/products", {"select": "id"}),
+        (
+            "low_stock_products",
+            "rest/v1/products",
+            {"select": "id", "stock": "lte.5"},
+        ),
+        ("total_orders", "rest/v1/orders", {"select": "id"}),
+        (
+            "pending_seller_applications",
+            "rest/v1/seller_applications",
+            {"select": "id", "status": "eq.PENDING"},
+        ),
+    )
+    with ThreadPoolExecutor(max_workers=len(queries)) as executor:
+        requests = [
+            (
+                name,
+                executor.submit(
+                    supabase_service_count,
+                    resource,
+                    params=params,
+                ),
+            )
+            for name, resource, params in queries
+        ]
+        return {name: request.result() for name, request in requests}
+
+
+def _search_admin_products(
+    *,
+    kata_kunci: str,
+    kategori: str,
+    lokasi: str,
+    maks_harga: int,
+    mulai_dari: int,
+    jumlah: int,
+) -> dict[str, Any]:
+    offset = max(0, mulai_dari)
+    page_size = min(max(1, jumlah), _ADMIN_PRODUCT_RESULT_LIMIT)
+    if not kata_kunci.strip() and not kategori.strip() and not lokasi.strip() and maks_harga <= 0:
+        page, total = supabase_service_page(
+            "rest/v1/products",
+            params={"select": "*", "order": "created_at.desc"},
+            offset=offset,
+            limit=page_size,
+        )
+        if not isinstance(page, list) or not all(
+            isinstance(product, dict) for product in page
+        ):
+            raise RuntimeError("Data produk dari database tidak valid.")
+        products = page
+        columns = list(dict.fromkeys(column for row in page for column in row))
+        return {
+            "total": total,
+            "columns": columns,
+            "offset": offset,
+            "returned": len(products),
+            "has_more": offset + len(products) < total,
+            "products": products,
+        }
+
+    rows = _list_admin_products()
+    kw = kata_kunci.strip().lower()
+    cat = kategori.strip().lower()
+    loc = lokasi.strip().lower()
+    matched: list[dict[str, Any]] = []
+
+    for product in rows:
+        searchable = " ".join(
+            str(value) for value in product.values() if value is not None
+        ).lower()
+        categories = " ".join(
+            str(product.get(column) or "")
+            for column in ("category", "category_id")
+        ).lower()
+        if kw and kw not in searchable:
+            continue
+        if cat and cat not in categories:
+            continue
+        if loc and loc not in str(product.get("location") or "").lower():
+            continue
+        if maks_harga > 0:
+            try:
+                price = float(product.get("price") or 0)
+            except (TypeError, ValueError):
+                continue
+            if price > maks_harga:
+                continue
+        matched.append(product)
+
+    columns = list(dict.fromkeys(column for row in rows for column in row))
+    products = matched[offset : offset + page_size]
+    return {
+        "total": len(matched),
+        "columns": columns,
+        "offset": offset,
+        "returned": len(products),
+        "has_more": offset + len(products) < len(matched),
+        "products": products,
+    }
+
+
+def _get_bulk_preview_businesses(
+    users: list[dict[str, Any]],
+) -> dict[str, list[dict[str, Any]]]:
+    seller_ids = [
+        str(user.get("id") or "")
+        for user in users[:_BULK_ACCOUNT_PREVIEW_LIMIT]
+        if user.get("is_seller") is True
+    ]
+    if not seller_ids:
+        return {}
+
+    for seller_id in seller_ids:
+        try:
+            uuid.UUID(seller_id)
+        except ValueError as exc:
+            raise RuntimeError(
+                "ID Seller tidak valid pada pratinjau aksi massal."
+            ) from exc
+
+    params = {
+        "select": "owner_id,name,business_category,address,phone",
+        "owner_id": f"in.({','.join(seller_ids)})",
+        "order": "owner_id.asc",
+    }
+    businesses: list[dict[str, Any]] = []
+    expected_total: int | None = None
+    while expected_total is None or len(businesses) < expected_total:
+        page, total = supabase_service_page(
+            "rest/v1/businesses",
+            params=params,
+            offset=len(businesses),
+            limit=_BULK_ACCOUNT_PAGE_SIZE,
+        )
+        if not isinstance(page, list):
+            raise RuntimeError("Data bisnis untuk pratinjau tidak valid.")
+        if expected_total is not None and total != expected_total:
+            raise RuntimeError(
+                "Daftar bisnis berubah saat pratinjau aksi massal dibuat."
+            )
+        expected_total = total
+        if not page and len(businesses) < expected_total:
+            raise RuntimeError("Daftar bisnis dari database tidak lengkap.")
+        businesses.extend(page)
+
+    by_owner: dict[str, list[dict[str, Any]]] = {}
+    for business in businesses:
+        if not isinstance(business, dict):
+            raise RuntimeError("Data bisnis untuk pratinjau tidak valid.")
+        owner_id = str(business.get("owner_id") or "")
+        by_owner.setdefault(owner_id, []).append(business)
+    return by_owner
+
+
+def _stage_bulk_managed_user_action(
+    *,
+    action: str,
+    user_id: str,
+    user_name: str,
+    user_email: str,
+    role: UserRole,
+    pending_actions: list[dict[str, Any]],
+) -> dict[str, Any]:
+    if role != UserRole.SUPERADMIN:
+        raise PermissionError("Hanya Super Admin yang dapat mengelola akun.")
+
+    action_config = _BULK_ACCOUNT_ACTIONS.get(action)
+    if action_config is None:
+        raise ValueError("Jenis aksi massal tidak dikenal.")
+
+    operation = str(action_config["operation"])
+    status = action_config["status"]
+    users = _list_bulk_managed_users(status=status)
+    if not users:
+        return {
+            "ok": False,
+            "error": f"Tidak ada akun dalam cakupan: {action_config['scope']}.",
+        }
+
+    target_ids = [str(profile["id"]) for profile in users]
+    for target_id in target_ids:
+        try:
+            uuid.UUID(target_id)
+        except ValueError as exc:
+            raise RuntimeError(
+                "ID akun tidak valid pada pratinjau aksi massal."
+            ) from exc
+
+    details = [
+        {"label": "Cakupan", "value": str(action_config["scope"])},
+        {"label": "Jumlah akun", "value": str(len(users))},
+    ]
+    preview_users = users[:_BULK_ACCOUNT_PREVIEW_LIMIT]
+    businesses_by_owner = (
+        _get_bulk_preview_businesses(preview_users)
+        if operation.startswith("delete")
+        else {}
+    )
+    for index, profile in enumerate(preview_users, start=1):
+        account_type = (
+            "Buyer + Seller"
+            if profile.get("is_buyer") is True and profile.get("is_seller") is True
+            else "Seller"
+            if profile.get("is_seller") is True
+            else "Buyer"
+        )
+        details.append(
+            {
+                "label": f"Target {index}",
+                "value": (
+                    f"{profile.get('full_name') or 'Tanpa nama'} "
+                    f"({profile.get('email') or 'tanpa email'}) — "
+                    f"{account_type}, "
+                    f"{str(profile.get('account_status') or 'ACTIVE').upper()}"
+                ),
+            }
+        )
+        for business_index, business in enumerate(
+            businesses_by_owner.get(str(profile["id"]), []),
+            start=1,
+        ):
+            details.append(
+                {
+                    "label": f"Bisnis {index}.{business_index}",
+                    "value": (
+                        f"{business.get('name') or 'Tanpa nama'}; "
+                        f"{business.get('business_category') or '-'}; "
+                        f"{business.get('address') or '-'}; "
+                        f"{business.get('phone') or '-'}"
+                    ),
+                }
+            )
+    if len(users) > len(preview_users):
+        details.append(
+            {
+                "label": "Target lainnya",
+                "value": (
+                    f"{len(users) - len(preview_users)} akun lainnya termasuk "
+                    "dalam aksi yang sama."
+                ),
+            }
+        )
+
+    if operation.startswith("delete"):
+        details.extend(
+            [
+                {
+                    "label": "Dampak",
+                    "value": (
+                        "Akun Auth, profil, bisnis/produk Seller, penawaran, "
+                        "pesanan, pembayaran, dan detail transaksi terkait "
+                        "akan dihapus permanen."
+                    ),
+                },
+                {
+                    "label": "Persetujuan",
+                    "value": (
+                        f"Satu persetujuan ini menghapus seluruh {len(users)} "
+                        "akun dalam cakupan. Tidak dapat dibatalkan."
+                    ),
+                },
+            ]
+        )
+    else:
+        details.append(
+            {
+                "label": "Dampak",
+                "value": (
+                    f"Status {len(users)} akun diubah menjadi ACTIVE. "
+                    "Akun Auth dan data akun tidak dihapus."
+                ),
+            }
+        )
+
+    summary = (
+        f"{action_config['title']}: {len(users)} akun. "
+        f"Cakupan: {action_config['scope']}."
+    )
+    staged = _stage_pending_action(
+        user_id=user_id,
+        user_name=user_name,
+        user_email=user_email,
+        role=role,
+        tool_name=action,
+        title=str(action_config["title"]),
+        summary=summary,
+        details=details,
+        payload={
+            "target_user_ids": target_ids,
+            "bulk_operation": operation,
+        },
+    )
+    pending_actions.append(staged)
+    return {
+        "ok": True,
+        "requires_approval": True,
+        "action_id": staged["id"],
+        "affected_count": len(users),
+        "message": (
+            f"Aksi massal untuk {len(users)} akun sudah disiapkan. "
+            "Periksa pratinjau lalu pilih Setujui atau Tolak."
+        ),
+    }
+
+
+def _stage_buyer_invite(
+    *,
+    name: str,
+    email: str,
+    user_id: str,
+    user_name: str,
+    user_email: str,
+    role: UserRole,
+    pending_actions: list[dict[str, Any]],
+) -> dict[str, Any]:
+    if role != UserRole.SUPERADMIN:
+        raise PermissionError("Hanya Super Admin yang dapat menambahkan akun.")
+    email_is_gmail_alias = isinstance(email, str) and "@" not in email.strip()
+    try:
+        invite = _validate_buyer_invite(name, email)
+        _ensure_buyer_email_available(str(invite.email))
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc)}
+
+    invite_name = invite.name
+    invite_email = str(invite.email)
+    details = [
+        {"label": "Jenis akun", "value": "Buyer"},
+        {"label": "Nama", "value": invite_name},
+        {"label": "Email", "value": invite_email},
+        {
+            "label": "Cara aktivasi",
+            "value": (
+                "Undangan email dikirim setelah disetujui; pengguna "
+                "membuat password sendiri."
+            ),
+        },
+        {
+            "label": "Password",
+            "value": "Tidak dibuat atau ditampilkan oleh AI.",
+        },
+    ]
+    if email_is_gmail_alias:
+        details.append(
+            {
+                "label": "Catatan email",
+                "value": (
+                    "Domain @gmail.com ditambahkan otomatis karena email "
+                    "dimasukkan sebagai username saja."
+                ),
+            }
+        )
+    staged = _stage_pending_action(
+        user_id=user_id,
+        user_name=user_name,
+        user_email=user_email,
+        role=role,
+        tool_name="buat_pengguna_buyer",
+        title="Konfirmasi Undangan Akun Buyer",
+        summary=f"Kirim undangan akun Buyer kepada {invite_name} ({invite_email}).",
+        details=details,
+        payload={"name": invite_name, "email": invite_email},
+    )
+    pending_actions.append(staged)
+    return {
+        "ok": True,
+        "requires_approval": True,
+        "action_id": staged["id"],
+        "target_user": {"name": invite_name, "email": invite_email},
+        "message": (
+            (
+                f"Username email otomatis dilengkapi menjadi {invite_email}. "
+                if email_is_gmail_alias
+                else ""
+            )
+            + "Undangan akun Buyer disiapkan dan menunggu persetujuan Super Admin."
+        ),
+    }
+
+
+def _stage_managed_user_action(
+    *,
+    identifier: str,
+    action: str,
+    new_status: str | None,
+    user_id: str,
+    user_name: str,
+    user_email: str,
+    role: UserRole,
+    pending_actions: list[dict[str, Any]],
+) -> dict[str, Any]:
+    if role != UserRole.SUPERADMIN:
+        raise PermissionError("Hanya Super Admin yang dapat mengelola akun.")
+    if action not in {"atur_status_pengguna", "hapus_pengguna"}:
+        raise ValueError("Jenis pengelolaan akun tidak valid.")
+
+    try:
+        matches = _find_managed_users(identifier)
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc)}
+    if not matches:
+        return {
+            "ok": False,
+            "error": "Akun Buyer/Seller tidak ditemukan atau tidak dapat dikelola.",
+        }
+    if len(matches) > 1:
+        return {
+            "ok": False,
+            "error": "Nama cocok dengan beberapa akun. Gunakan email atau ID akun.",
+            "matches": [
+                {
+                    "id": str(profile.get("id") or ""),
+                    "name": str(profile.get("full_name") or ""),
+                    "email": str(profile.get("email") or ""),
+                    "status": str(profile.get("account_status") or "ACTIVE"),
+                }
+                for profile in matches
+            ],
+        }
+
+    profile = matches[0]
+    target_id = str(profile.get("id") or "")
+    target_name = str(profile.get("full_name") or "Tanpa nama")
+    target_email = str(profile.get("email") or "")
+    current_status = str(profile.get("account_status") or "ACTIVE").upper()
+    if action == "atur_status_pengguna":
+        if new_status not in {"ACTIVE", "SUSPENDED"}:
+            return {
+                "ok": False,
+                "error": "Status harus ACTIVE atau SUSPENDED.",
+            }
+        if new_status == current_status:
+            return {
+                "ok": False,
+                "error": f"Akun {target_email} sudah berstatus {current_status}.",
+            }
+        title = (
+            "Konfirmasi Nonaktifkan Akun"
+            if new_status == "SUSPENDED"
+            else "Konfirmasi Aktifkan Kembali Akun"
+        )
+        summary = (
+            f"Ubah status akun {target_name} ({target_email}) "
+            f"dari {current_status} menjadi {new_status}."
+        )
+        details = [
+            {"label": "Nama", "value": target_name},
+            {"label": "Email", "value": target_email},
+            {"label": "Status saat ini", "value": current_status},
+            {"label": "Status baru", "value": new_status},
+        ]
+        payload = {"target_user_id": target_id, "new_status": new_status}
+    else:
+        is_buyer = profile.get("is_buyer") is True
+        is_seller = profile.get("is_seller") is True
+        businesses = (
+            _get_managed_user_businesses(target_id) if is_seller else []
+        )
+        title = "Konfirmasi Hapus Permanen Pengguna"
+        summary = f"Hapus permanen akun {target_name} ({target_email})."
+        details = [
+            {
+                "label": "Jenis akun",
+                "value": "Seller" if is_seller else "Buyer",
+            },
+            {"label": "Nama", "value": target_name},
+            {"label": "Email", "value": target_email},
+            {"label": "ID akun", "value": target_id},
+        ]
+        if is_seller:
+            if businesses:
+                for index, business in enumerate(businesses, start=1):
+                    details.extend(
+                        [
+                            {
+                                "label": f"Bisnis {index}",
+                                "value": str(
+                                    business.get("name") or "Tanpa nama"
+                                ),
+                            },
+                            {
+                                "label": f"Kategori {index}",
+                                "value": str(
+                                    business.get("business_category") or "-"
+                                ),
+                            },
+                            {
+                                "label": f"Alamat {index}",
+                                "value": str(business.get("address") or "-"),
+                            },
+                            {
+                                "label": f"Telepon {index}",
+                                "value": str(business.get("phone") or "-"),
+                            },
+                        ]
+                    )
+            else:
+                details.append(
+                    {"label": "Bisnis", "value": "Tidak ada data bisnis"}
+                )
+        details.extend(
+            [
+                {
+                    "label": "Dampak",
+                    "value": (
+                        "Bisnis, akun, produk, penawaran, pesanan, pembayaran, "
+                        "dan detail transaksi terkait akan dihapus permanen"
+                        if is_seller
+                        else "Akun, penawaran, pesanan, pembayaran, dan "
+                        "detail transaksi terkait akan dihapus permanen"
+                    ),
+                },
+                {"label": "Tindakan", "value": "Tidak dapat dibatalkan"},
+            ]
+        )
+        payload = {"target_user_id": target_id}
+
+    staged = _stage_pending_action(
+        user_id=user_id,
+        user_name=user_name,
+        user_email=user_email,
+        role=role,
+        tool_name=action,
+        title=title,
+        summary=summary,
+        details=details,
+        payload=payload,
+    )
+    pending_actions.append(staged)
+    return {
+        "ok": True,
+        "requires_approval": True,
+        "action_id": staged["id"],
+        "target_user": {
+            "id": target_id,
+            "name": target_name,
+            "email": target_email,
+        },
+        "new_status": new_status,
+        "message": (
+            "Aksi akun sudah disiapkan dan menunggu persetujuan eksplisit "
+            "Super Admin."
+        ),
+    }
+
+
 def _execute_staged_action(record: dict[str, Any]) -> tuple[dict[str, Any], str]:
     """Menjalankan mutasi database nyata setelah pengguna menekan tombol Setujui."""
     tool_name = str(record.get("tool_name") or "")
@@ -168,6 +954,289 @@ def _execute_staged_action(record: dict[str, Any]) -> tuple[dict[str, Any], str]
     user_name = str(record.get("user_name") or "")
     user_email = str(record.get("user_email") or "")
     role = UserRole(str(record.get("role") or UserRole.PEMBELI.value))
+
+    if tool_name == "buat_pengguna_buyer":
+        if role != UserRole.SUPERADMIN:
+            raise PermissionError("Hanya Super Admin yang dapat menambahkan akun.")
+        invite = _validate_buyer_invite(
+            str(payload.get("name") or ""),
+            str(payload.get("email") or ""),
+        )
+        invite_email = str(invite.email)
+        _ensure_buyer_email_available(invite_email)
+        try:
+            created = supabase_service_request(
+                "POST",
+                "auth/v1/invite",
+                payload={
+                    "email": invite_email,
+                    "data": {
+                        "name": invite.name,
+                        "full_name": invite.name,
+                        "role": UserRole.PEMBELI.value,
+                    },
+                },
+            )
+        except SupabaseAPIError as exc:
+            message = str(exc).lower()
+            if exc.status_code in {400, 409, 422} and (
+                exc.code in {"user_already_exists", "email_exists"}
+                or "already registered" in message
+                or "already exists" in message
+            ):
+                raise ValueError(
+                    f"Email {invite_email} sudah terdaftar."
+                ) from exc
+            if (
+                exc.code == "email_address_not_authorized"
+                or "email address not authorized" in message
+            ):
+                raise ValueError(
+                    "Supabase masih memakai SMTP bawaan yang hanya mengizinkan "
+                    "pengiriman ke email anggota organisasi. Tambahkan penerima "
+                    "sebagai anggota organisasi untuk pengujian, atau konfigurasi "
+                    "SMTP khusus di Supabase agar undangan dapat dikirim ke email lain."
+                ) from exc
+            if (
+                exc.code == "email_address_invalid"
+                or ("email address" in message and "invalid" in message)
+            ):
+                auth_error = (
+                    f"{exc.code} (HTTP {exc.status_code})"
+                    if exc.code
+                    else f"kode tidak diberikan (HTTP {exc.status_code})"
+                )
+                local_part, _, domain = invite_email.rpartition("@")
+                if domain.lower() == "gmail.com" and len(local_part) < 6:
+                    raise ValueError(
+                        f"Supabase Auth menolak undangan ({auth_error}). Nama "
+                        "Gmail sebelum @ kurang dari 6 karakter; validasi email "
+                        "Auth Supabase menolak pola ini. Gunakan email lain yang "
+                        "dapat menerima undangan, atau ubah pengaturan validasi "
+                        "email Auth proyek jika alamat Gmail pendek itu memang aktif."
+                    ) from exc
+                raise ValueError(
+                    f"Supabase Auth menolak undangan ({auth_error}). Periksa "
+                    "alamat dan kode tersebut di Logs > Auth pada Supabase. "
+                    "Error ini bukan masalah migration database."
+                ) from exc
+            if (
+                exc.status_code >= 500
+                and "database error saving new user" in message
+            ):
+                raise SupabaseAPIError(
+                    exc.status_code,
+                    {
+                        "message": (
+                            "Supabase Auth gagal menyimpan user undangan. "
+                            "Periksa Supabase Database Logs untuk trigger "
+                            "public.handle_new_auth_user dan constraints "
+                            "tabel public.profiles."
+                        ),
+                        "code": exc.code,
+                    },
+                ) from exc
+            raise
+
+        invited_user = (
+            created.get("user")
+            if isinstance(created, dict) and isinstance(created.get("user"), dict)
+            else created
+        )
+        if (
+            not isinstance(invited_user, dict)
+            or not invited_user.get("id")
+            or not invited_user.get("email")
+        ):
+            raise RuntimeError(
+                "Supabase tidak mengembalikan data undangan akun yang valid."
+            )
+
+        invited_user_id = str(invited_user["id"])
+        _record_ai_audit(
+            user_id=user_id,
+            role=role,
+            tool_name=tool_name,
+            summary=(
+                f"Disetujui: Undangan Buyer untuk {invite.name} "
+                f"({invite_email}), id={invited_user_id}"
+            ),
+            requires_approval=True,
+            approval_status="APPROVED",
+        )
+        return {
+            "ok": True,
+            "created_user_id": invited_user_id,
+            "email": invite_email,
+            "role": UserRole.PEMBELI.value,
+        }, (
+            f"Undangan akun Buyer untuk {invite.name} ({invite_email}) "
+            "berhasil dikirim. Pengguna dapat membuat password melalui email."
+        )
+
+    bulk_action = _BULK_ACCOUNT_ACTIONS.get(tool_name)
+    if bulk_action is not None:
+        if role != UserRole.SUPERADMIN:
+            raise PermissionError("Hanya Super Admin yang dapat mengelola akun.")
+
+        operation = str(payload.get("bulk_operation") or "")
+        if operation != bulk_action["operation"]:
+            raise ValueError("Jenis aksi massal pada persetujuan tidak valid.")
+        raw_target_ids = payload.get("target_user_ids")
+        if not isinstance(raw_target_ids, list) or not raw_target_ids:
+            raise ValueError("Daftar target aksi massal kosong atau tidak valid.")
+
+        target_ids: list[str] = []
+        for raw_target_id in raw_target_ids:
+            try:
+                target_ids.append(str(uuid.UUID(str(raw_target_id))))
+            except (TypeError, ValueError) as exc:
+                raise ValueError(
+                    "ID akun pada aksi massal tidak valid."
+                ) from exc
+        if len(set(target_ids)) != len(target_ids):
+            raise ValueError("Daftar target aksi massal berisi ID duplikat.")
+
+        affected_count = supabase_service_request(
+            "POST",
+            "rest/v1/rpc/admin_manage_accounts_bulk",
+            payload={
+                "p_user_ids": target_ids,
+                "p_operation": operation,
+            },
+        )
+        if type(affected_count) is not int or affected_count != len(target_ids):
+            raise RuntimeError(
+                "Database tidak mengonfirmasi jumlah akun yang diharapkan. "
+                "Periksa status akun sebelum mencoba lagi."
+            )
+
+        is_deletion = operation.startswith("delete")
+        summary = (
+            f"Disetujui: {tool_name} untuk {affected_count} akun "
+            f"oleh {user_name or user_email}."
+        )
+        _record_ai_audit(
+            user_id=user_id,
+            role=role,
+            tool_name=tool_name,
+            summary=summary,
+            requires_approval=True,
+            approval_status="APPROVED",
+        )
+        action_message = (
+            "dihapus permanen"
+            if is_deletion
+            else "diaktifkan kembali"
+        )
+        return {
+            "ok": True,
+            "affected_count": affected_count,
+            "operation": operation,
+        }, (
+            f"Berhasil: {affected_count} akun Buyer/Seller "
+            f"{action_message}."
+        )
+
+    if tool_name in {"hapus_pengguna", "atur_status_pengguna"}:
+        if role != UserRole.SUPERADMIN:
+            raise PermissionError("Hanya Super Admin yang dapat mengelola akun.")
+
+        target_id = str(payload.get("target_user_id") or "")
+        try:
+            target_uuid = str(uuid.UUID(target_id))
+        except ValueError as exc:
+            raise ValueError("ID akun target tidak valid.") from exc
+
+        profiles = supabase_service_request(
+            "GET",
+            "rest/v1/profiles",
+            params={
+                "select": (
+                    "id,full_name,email,account_status,is_buyer,is_seller,"
+                    "is_superadmin"
+                ),
+                "id": f"eq.{target_uuid}",
+                "is_superadmin": "eq.false",
+                "or": "(is_buyer.eq.true,is_seller.eq.true)",
+                "limit": "1",
+            },
+        )
+        if not isinstance(profiles, list) or not profiles:
+            raise ValueError(
+                "Akun target tidak ditemukan atau bukan akun Buyer/Seller."
+            )
+        target = profiles[0]
+        if (
+            target.get("is_superadmin") is not False
+            or not target.get("is_buyer") and not target.get("is_seller")
+        ):
+            raise ValueError("Akun Super Admin tidak dapat dikelola melalui AI.")
+
+        target_name = str(target.get("full_name") or "Tanpa nama")
+        target_email = str(target.get("email") or "")
+        if tool_name == "atur_status_pengguna":
+            new_status = str(payload.get("new_status") or "").upper()
+            if new_status not in {"ACTIVE", "SUSPENDED"}:
+                raise ValueError("Status akun yang diminta tidak valid.")
+            current_status = str(target.get("account_status") or "ACTIVE").upper()
+            if current_status == new_status:
+                raise ValueError(f"Akun sudah berstatus {new_status}.")
+            updated = supabase_service_request(
+                "PATCH",
+                "rest/v1/profiles",
+                params={
+                    "id": f"eq.{target_uuid}",
+                    "is_superadmin": "eq.false",
+                    "or": "(is_buyer.eq.true,is_seller.eq.true)",
+                },
+                payload={"account_status": new_status},
+                prefer="return=representation",
+            )
+            if not isinstance(updated, list) or not updated:
+                raise ValueError("Status akun tidak berhasil diperbarui.")
+            summary = (
+                f"Disetujui: Status {target_name} ({target_email}) "
+                f"{current_status} -> {new_status}"
+            )
+            _record_ai_audit(
+                user_id=user_id,
+                role=role,
+                tool_name=tool_name,
+                summary=summary,
+                requires_approval=True,
+                approval_status="APPROVED",
+            )
+            message = (
+                f"Akun {target_name} ({target_email}) sekarang berstatus "
+                f"{new_status}."
+            )
+            return {
+                "ok": True,
+                "target_user_id": target_uuid,
+                "account_status": new_status,
+            }, message
+
+        supabase_service_request(
+            "POST",
+            "rest/v1/rpc/admin_delete_user_cascade",
+            payload={"p_user_id": target_uuid},
+        )
+        _record_ai_audit(
+            user_id=user_id,
+            role=role,
+            tool_name=tool_name,
+            summary=(
+                f"Disetujui: Hapus permanen {target_name} ({target_email}), "
+                f"id={target_uuid}"
+            ),
+            requires_approval=True,
+            approval_status="APPROVED",
+        )
+        return {
+            "ok": True,
+            "deleted_user_id": target_uuid,
+        }, f"Akun {target_name} ({target_email}) berhasil dihapus permanen."
 
     if tool_name == "buat_permintaan_produk":
         nama_produk = str(payload.get("nama_produk") or "").strip()
@@ -530,16 +1599,26 @@ def run_ai_chat(
         kategori: str = "",
         lokasi: str = "",
         maks_harga: int = 0,
+        mulai_dari: int = 0,
+        jumlah: int = 20,
     ) -> dict[str, Any]:
-        """Mencari produk aktif di katalog berdasarkan kata kunci, kategori, lokasi, dan harga maksimal."""
+        """Cari produk; Super Admin dapat membaca semua kolom dan menelusuri hasil per halaman."""
         tools_used.append("cari_produk")
+
+        if role == UserRole.SUPERADMIN:
+            return _search_admin_products(
+                kata_kunci=kata_kunci,
+                kategori=kategori,
+                lokasi=lokasi,
+                maks_harga=maks_harga,
+                mulai_dari=mulai_dari,
+                jumlah=jumlah,
+            )
+
         rows = _safe_service_get(
             "rest/v1/products",
             {"select": "*", "order": "created_at.desc", "limit": "50"},
         )
-        kw = kata_kunci.strip().lower()
-        cat = kategori.strip().lower()
-        loc = lokasi.strip().lower()
 
         matched: list[dict[str, Any]] = []
         for p in rows:
@@ -961,20 +2040,7 @@ def run_ai_chat(
     def ringkasan_platform() -> dict[str, Any]:
         """Melihat ringkasan statistik keseluruhan platform (pengguna, produk, pesanan, pengajuan seller)."""
         tools_used.append("ringkasan_platform")
-        profiles = _safe_service_get("rest/v1/profiles", {"select": "id,is_buyer,is_seller"})
-        products = _safe_service_get("rest/v1/products", {"select": "id,stock"})
-        orders = _safe_service_get("rest/v1/orders", {"select": "id,status,total,total_amount"})
-        apps = _safe_service_get("rest/v1/seller_applications", {"select": "id,status"})
-        pending_apps = sum(1 for a in apps if str(a.get("status", "")).upper() == "PENDING")
-        low_stock = sum(1 for p in products if int(float(p.get("stock") or 0)) <= 5)
-        return {
-            "total_users": len(profiles),
-            "total_sellers": sum(1 for p in profiles if p.get("is_seller") is True),
-            "total_products": len(products),
-            "low_stock_products": low_stock,
-            "total_orders": len(orders),
-            "pending_seller_applications": pending_apps,
-        }
+        return _get_platform_summary()
 
     def lihat_pengajuan_seller_pending() -> dict[str, Any]:
         """Melihat daftar pengajuan aktivasi penjual yang masih berstatus PENDING."""
@@ -1045,18 +2111,124 @@ def run_ai_chat(
             "message": "Draft verifikasi penjual sudah disiapkan dan menunggu persetujuan Super Admin lewat tombol Setujui / Tolak.",
         }
 
+    def buat_pengguna_buyer(
+        nama_pengguna: str,
+        email_pengguna: str,
+    ) -> dict[str, Any]:
+        """Menyiapkan undangan Buyer setelah persetujuan. Jika email hanya username tanpa @, tambahkan @gmail.com; jelaskan alamat lengkapnya. Jangan pernah meminta atau membuat password."""
+        tools_used.append("buat_pengguna_buyer")
+        return _stage_buyer_invite(
+            name=nama_pengguna,
+            email=email_pengguna,
+            user_id=user_id,
+            user_name=user_name,
+            user_email=user_email,
+            role=role,
+            pending_actions=pending_actions,
+        )
+
+    def atur_status_pengguna(identitas_pengguna: str, status: str) -> dict[str, Any]:
+        """Menyiapkan aktivasi atau penonaktifan akun Buyer/Seller. Selalu memerlukan persetujuan eksplisit Super Admin."""
+        tools_used.append("atur_status_pengguna")
+        requested_status = status.strip().upper()
+        if requested_status not in {"ACTIVE", "SUSPENDED"}:
+            return {"ok": False, "error": "Status harus ACTIVE atau SUSPENDED."}
+        return _stage_managed_user_action(
+            identifier=identitas_pengguna,
+            action="atur_status_pengguna",
+            new_status=requested_status,
+            user_id=user_id,
+            user_name=user_name,
+            user_email=user_email,
+            role=role,
+            pending_actions=pending_actions,
+        )
+
+    def hapus_pengguna(identitas_pengguna: str) -> dict[str, Any]:
+        """Menyiapkan penghapusan permanen akun Buyer/Seller berdasarkan nama, email, atau ID. Tidak dapat dibatalkan dan wajib disetujui Super Admin."""
+        tools_used.append("hapus_pengguna")
+        return _stage_managed_user_action(
+            identifier=identitas_pengguna,
+            action="hapus_pengguna",
+            new_status=None,
+            user_id=user_id,
+            user_name=user_name,
+            user_email=user_email,
+            role=role,
+            pending_actions=pending_actions,
+        )
+
+    def aktifkan_semua_akun_suspend() -> dict[str, Any]:
+        """Menyiapkan aktivasi massal semua akun Buyer/Seller berstatus SUSPENDED. Selalu tampilkan pratinjau dan minta persetujuan eksplisit Super Admin."""
+        tools_used.append("aktifkan_semua_akun_suspend")
+        return _stage_bulk_managed_user_action(
+            action="aktifkan_semua_akun_suspend",
+            user_id=user_id,
+            user_name=user_name,
+            user_email=user_email,
+            role=role,
+            pending_actions=pending_actions,
+        )
+
+    def hapus_semua_akun_suspend() -> dict[str, Any]:
+        """Menyiapkan penghapusan permanen semua akun Buyer/Seller berstatus SUSPENDED beserta data terkait. Super Admin dikecualikan dan persetujuan eksplisit wajib."""
+        tools_used.append("hapus_semua_akun_suspend")
+        return _stage_bulk_managed_user_action(
+            action="hapus_semua_akun_suspend",
+            user_id=user_id,
+            user_name=user_name,
+            user_email=user_email,
+            role=role,
+            pending_actions=pending_actions,
+        )
+
+    def hapus_semua_akun() -> dict[str, Any]:
+        """Menyiapkan penghapusan permanen semua akun Buyer/Seller, aktif maupun suspend, beserta data terkait. Super Admin dikecualikan dan persetujuan eksplisit wajib."""
+        tools_used.append("hapus_semua_akun")
+        return _stage_bulk_managed_user_action(
+            action="hapus_semua_akun",
+            user_id=user_id,
+            user_name=user_name,
+            user_email=user_email,
+            role=role,
+            pending_actions=pending_actions,
+        )
+
     # Pilih tools & instruksi sesuai role
     if role == UserRole.SUPERADMIN:
         tools = [
             ringkasan_platform,
             lihat_pengajuan_seller_pending,
             proses_pengajuan_seller,
+            buat_pengguna_buyer,
+            atur_status_pengguna,
+            hapus_pengguna,
+            aktifkan_semua_akun_suspend,
+            hapus_semua_akun_suspend,
+            hapus_semua_akun,
             cari_produk,
         ]
         role_label = "Super Admin"
         role_hint = (
             "Kamu membantu Super Admin memantau statistik platform, memeriksa pengajuan seller pending, "
-            "dan menyiapkan keputusan verifikasi seller."
+            "menyiapkan keputusan verifikasi seller, mencari akun Buyer/Seller berdasarkan nama lengkap, "
+            "email atau ID persis, menyiapkan undangan akun Buyer melalui email, menonaktifkan/mengaktifkan "
+            "kembali akun, serta menyiapkan penghapusan permanen satu akun. Untuk undangan Buyer, minta "
+            "nama dan email terlebih dahulu. Jika email hanya berupa username tanpa @, anggap @gmail.com, "
+            "tampilkan alamat lengkap hasilnya, dan jelaskan validasi bila gagal; jangan pernah meminta "
+            "atau membuat password. Akun Seller hanya "
+            "dapat dibuat melalui pendaftaran dan pengajuan Seller yang disetujui. Ada juga aksi massal "
+            "untuk mengaktifkan semua akun suspend, menghapus semua "
+            "akun suspend, atau menghapus semua akun Buyer/Seller aktif dan suspend. Aksi massal wajib "
+            "menampilkan jumlah dan pratinjau target sebelum meminta persetujuan. Jangan pernah mengelola "
+            "akun Super Admin. Jika permintaan massal ambigu antara mengaktifkan dan menghapus, tanyakan "
+            "pilihan yang dimaksud dan jangan siapkan aksi dulu. Untuk nama yang cocok dengan beberapa akun, "
+            "minta email atau ID agar targetnya tidak ambigu. Sebelum menghapus Seller, tampilkan detail "
+            "bisnis pada konfirmasi; untuk Buyer jangan tampilkan bisnis. Untuk membaca data produk, "
+            "cari_produk mengembalikan semua kolom tabel products; jangan menyembunyikan kolom yang diminta. "
+            "Jika diminta semua produk/data, panggil cari_produk tanpa filter, lalu teruskan halaman selama "
+            "has_more bernilai true dengan mulai_dari sebesar offset + returned. Jika total nol, jelaskan "
+            "bahwa belum ada baris produk."
         )
     elif role == UserRole.PENJUAL:
         tools = [
@@ -1095,6 +2267,9 @@ def run_ai_chat(
         f"{role_hint} "
         "Selalu gunakan tools yang tersedia untuk mengambil data nyata dari database sebelum menjawab "
         "pertanyaan tentang produk, stok, pesanan, atau statistik. "
+        "Untuk pengelolaan akun, gunakan hanya tools yang tersedia. Jangan pernah menyatakan perubahan "
+        "akun selesai sebelum Super Admin menekan tombol persetujuan yang sesuai. Penghapusan permanen "
+        "tidak dapat dipulihkan; jelaskan dengan jelas bahwa akun dan akses login akan dihapus. "
         "PENTING (Human-in-the-Loop): Semua aksi yang mengubah database hanya menyiapkan draft dan "
         "mengembalikan `requires_approval: true`. Jika tool mengembalikan `requires_approval: true`, "
         "JANGAN bilang aksi sudah selesai disimpan; jelaskan ringkas draft yang disiapkan lalu minta "

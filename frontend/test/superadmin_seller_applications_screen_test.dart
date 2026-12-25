@@ -4,6 +4,37 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('silently refreshes every five seconds without a button', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repository = _FakeSellerApplicationsRepository();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SuperAdminSellerApplicationsScreen(
+            backendApiUrl: 'http://localhost:8000',
+            accessTokenProvider: () => 'admin-token',
+            repository: repository,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(repository.requestedOffsets, [0]);
+    expect(find.text('Muat ulang'), findsNothing);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump();
+
+    expect(repository.requestedOffsets, [0, 0]);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('loads applications, shows details, and paginates', (
     WidgetTester tester,
   ) async {
@@ -29,7 +60,7 @@ void main() {
     expect(repository.requestedOffsets, [0]);
     expect(find.text('Ayu Pemohon'), findsOneWidget);
     expect(find.text('Kedai Ikan'), findsOneWidget);
-    expect(find.text('Waktu pengajuan'), findsOneWidget);
+    expect(find.text('Pemohon'), findsOneWidget);
     expect(find.text('Perikanan'), findsOneWidget);
     expect(find.text('PENDING'), findsOneWidget);
     expect(find.text('https://example.test/ktp.pdf'), findsOneWidget);
@@ -172,7 +203,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Pilih semua di halaman ini'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Hapus pilihan'));
+    await tester.tap(find.text('Hapus pilihan'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Hapus 1 pengajuan'));
     await tester.pumpAndSettle();
