@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../auth/auth_service.dart';
+import '../../shared/user_profile_view.dart';
 import '../components/superadmin_ai_chat_popup.dart';
 import '../components/superadmin_module_placeholder.dart';
 import '../controllers/admin_dashboard_controller.dart';

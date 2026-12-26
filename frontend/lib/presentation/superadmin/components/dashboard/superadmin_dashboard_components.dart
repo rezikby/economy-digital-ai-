@@ -1,9 +1,13 @@
 part of '../../screens/superadmin_dashboard_screen.dart';
 
 class _DashboardTopBar extends StatelessWidget {
-  const _DashboardTopBar({required this.email});
+  const _DashboardTopBar({
+    required this.email,
+    required this.onProfileTap,
+  });
 
   final String email;
+  final VoidCallback onProfileTap;
 
   @override
   Widget build(BuildContext context) {
@@ -25,25 +29,39 @@ class _DashboardTopBar extends StatelessWidget {
             ),
           ),
           const Spacer(),
-          CircleAvatar(
-            radius: 17,
-            backgroundColor: _surface,
-            child: Text(
-              email.isEmpty ? 'A' : email.substring(0, 1).toUpperCase(),
-              style: const TextStyle(color: _navy, fontWeight: FontWeight.w700),
-            ),
-          ),
-          const SizedBox(width: 10),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 240),
-            child: Text(
-              email,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: _textPrimary,
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
+          InkWell(
+            borderRadius: BorderRadius.circular(24),
+            onTap: onProfileTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 17,
+                    backgroundColor: _surface,
+                    child: Text(
+                      email.isEmpty ? 'A' : email.substring(0, 1).toUpperCase(),
+                      style: const TextStyle(
+                        color: _navy,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 240),
+                    child: Text(
+                      email,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: _textPrimary,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -84,6 +102,7 @@ class _DashboardNavigation extends StatelessWidget {
     ('Kebijakan AI', Icons.tune_outlined),
     ('Audit Log', Icons.history_outlined),
     ('Kesehatan Sistem', Icons.monitor_outlined),
+    ('Profil', Icons.person_outline_rounded),
   ];
 
   static IconData iconFor(String section) {

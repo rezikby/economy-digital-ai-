@@ -13,11 +13,12 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  static const _blue = Color(0xFF456BE8);
-  static const _softBlue = Color(0xFFE8EDFD);
-  static const _borderBlue = Color(0xFFD6DFFB);
-  static const _ink = Color(0xFF20232B);
-  static const _white = Colors.white;
+  static const _primary = Color(0xFF2563EB);
+  static const _navy = Color(0xFF0F2D6B);
+  static const _softBg = Color(0xFFF4F7FC);
+  static const _border = Color(0xFFDDE5F4);
+  static const _ink = Color(0xFF1E293B);
+  static const _muted = Color(0xFF64748B);
 
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
@@ -70,9 +71,8 @@ class _LoginScreenState extends State<LoginScreen> {
         return;
       }
       if (profile['is_superadmin'] == true) {
-        // Admin punya login khusus (lihat dokumen alur, bagian B)
         await client.auth.signOut();
-        showMessage('Akun admin harus masuk lewat halaman Login Admin.');
+        showMessage('Akun admin harus masuk lewat halaman Login Super Admin.');
         return;
       }
       if (profile['account_status'] != 'ACTIVE') {
@@ -110,219 +110,187 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final size = MediaQuery.sizeOf(context);
-    final isTablet = size.width >= 600;
+    final isTablet = MediaQuery.sizeOf(context).width >= 600;
 
     return Scaffold(
-      backgroundColor: _blue,
+      backgroundColor: _softBg,
       body: SafeArea(
-        child: Column(
-          children: [
-            // Header atas biru dengan tombol Skip
-            SizedBox(
-              height: isTablet ? 180 : 140,
-              child: Stack(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.symmetric(
+              horizontal: isTablet ? 36 : 20,
+              vertical: 20,
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  const SizedBox(height: 8),
                   Center(
-                    child: Container(
-                      width: isTablet ? 88 : 72,
-                      height: isTablet ? 88 : 72,
-                      decoration: const BoxDecoration(
-                        color: _white,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        Icons.lock_person_rounded,
-                        color: _blue,
-                        size: isTablet ? 44 : 36,
-                      ),
+                    child: Image.asset(
+                      'assets/images/logo_nusaniaga.png',
+                      height: isTablet ? 86 : 74,
+                      fit: BoxFit.contain,
                     ),
                   ),
-                  Positioned(
-                    right: 16,
-                    top: 12,
-                    child: TextButton(
-                      onPressed: () {},
-                      child: const Text(
-                        'Skip',
-                        style: TextStyle(color: _white, fontSize: 14),
+                  const SizedBox(height: 20),
+                  Container(
+                    padding: EdgeInsets.all(isTablet ? 28 : 22),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(22),
+                      border: Border.all(color: _border),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0x0D0F2D6B),
+                          blurRadius: 24,
+                          offset: Offset(0, 10),
+                        ),
+                      ],
+                    ),
+                    child: Form(
+                      key: _formKey,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Text(
+                            'Selamat Datang Kembali',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: _navy,
+                              fontSize: 22,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          const Text(
+                            'Masuk sebagai Pembeli atau Penjual Nusaniaga.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: _muted, fontSize: 13),
+                          ),
+                          const SizedBox(height: 24),
+                          _buildLabel('Email'),
+                          _buildField(
+                            controller: _emailController,
+                            hint: 'nama@email.com',
+                            prefixIcon: Icons.email_outlined,
+                            keyboardType: TextInputType.emailAddress,
+                            validator: (v) {
+                              final email = v?.trim() ?? '';
+                              if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                                  .hasMatch(email)) {
+                                return 'Masukkan alamat email yang valid.';
+                              }
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: 14),
+                          _buildLabel('Kata Sandi'),
+                          _buildField(
+                            controller: _passwordController,
+                            hint: 'Masukkan kata sandi',
+                            prefixIcon: Icons.lock_outline_rounded,
+                            obscureText: _obscurePassword,
+                            validator: (v) {
+                              if ((v ?? '').length < 6) {
+                                return 'Kata sandi minimal 6 karakter.';
+                              }
+                              return null;
+                            },
+                            suffix: IconButton(
+                              onPressed: () {
+                                setState(() {
+                                  _obscurePassword = !_obscurePassword;
+                                });
+                              },
+                              icon: Icon(
+                                _obscurePassword
+                                    ? Icons.visibility_outlined
+                                    : Icons.visibility_off_outlined,
+                                color: _muted,
+                                size: 20,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 22),
+                          SizedBox(
+                            height: 50,
+                            child: FilledButton(
+                              onPressed: _loading ? null : _submit,
+                              style: FilledButton.styleFrom(
+                                backgroundColor: _primary,
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                textStyle: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              child: _loading
+                                  ? const SizedBox(
+                                      width: 20,
+                                      height: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2.4,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : const Text('Masuk'),
+                            ),
+                          ),
+                          const SizedBox(height: 18),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const Text(
+                                'Belum punya akun? ',
+                                style: TextStyle(color: _ink, fontSize: 13),
+                              ),
+                              GestureDetector(
+                                onTap: () {
+                                  Navigator.of(context).pushReplacement(
+                                    MaterialPageRoute(
+                                      builder: (_) => const RegisterScreen(),
+                                    ),
+                                  );
+                                },
+                                child: const Text(
+                                  'Daftar',
+                                  style: TextStyle(
+                                    color: _primary,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Center(
+                            child: TextButton(
+                              onPressed: () => Navigator.of(context)
+                                  .pushNamed('/admin/login'),
+                              child: const Text(
+                                'Masuk sebagai Super Admin',
+                                style: TextStyle(
+                                  color: _primary,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
                 ],
               ),
             ),
-            // Sheet putih melengkung
-            Expanded(
-              child: Container(
-                width: double.infinity,
-                decoration: const BoxDecoration(
-                  color: _white,
-                  borderRadius: BorderRadius.vertical(
-                    top: Radius.circular(28),
-                  ),
-                ),
-                child: SingleChildScrollView(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: isTablet ? 48 : 24,
-                    vertical: isTablet ? 32 : 24,
-                  ),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: isTablet ? 480 : 440,
-                      ),
-                      child: Form(
-                        key: _formKey,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _buildLabel('Email'),
-                            _buildField(
-                              controller: _emailController,
-                              hint: 'youremail@email.com',
-                              keyboardType: TextInputType.emailAddress,
-                              validator: (v) {
-                                final email = v?.trim() ?? '';
-                                if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
-                                    .hasMatch(email)) {
-                                  return 'Enter a valid email';
-                                }
-                                return null;
-                              },
-                            ),
-                            const SizedBox(height: 14),
-                            _buildLabel('Password'),
-                            _buildField(
-                              controller: _passwordController,
-                              hint: '••••••••••',
-                              obscureText: _obscurePassword,
-                              validator: (v) {
-                                if ((v ?? '').length < 6) {
-                                  return 'Min 6 characters';
-                                }
-                                return null;
-                              },
-                              suffix: IconButton(
-                                onPressed: () {
-                                  setState(() {
-                                    _obscurePassword = !_obscurePassword;
-                                  });
-                                },
-                                icon: Icon(
-                                  _obscurePassword
-                                      ? Icons.visibility_outlined
-                                      : Icons.visibility_off_outlined,
-                                  color: _blue,
-                                  size: 20,
-                                ),
-                              ),
-                            ),
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: TextButton(
-                                onPressed: () {},
-                                style: TextButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 2,
-                                    vertical: 4,
-                                  ),
-                                  minimumSize: Size.zero,
-                                  tapTargetSize:
-                                      MaterialTapTargetSize.shrinkWrap,
-                                ),
-                                child: const Text(
-                                  'Forgot password?',
-                                  style: TextStyle(
-                                    color: _blue,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            SizedBox(
-                              height: isTablet ? 56 : 50,
-                              child: ElevatedButton(
-                                onPressed: _loading ? null : _submit,
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: _blue,
-                                  foregroundColor: _white,
-                                  elevation: 0,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(14),
-                                  ),
-                                  textStyle: const TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                child: _loading
-                                    ? const SizedBox(
-                                        width: 22,
-                                        height: 22,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2.5,
-                                          color: _white,
-                                        ),
-                                      )
-                                    : const Text('Sign In'),
-                              ),
-                            ),
-                            const SizedBox(height: 18),
-                            const Center(
-                              child: Text(
-                                'Or',
-                                style: TextStyle(color: _blue, fontSize: 13),
-                              ),
-                            ),
-                            const SizedBox(height: 14),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: const [
-                                _SocialButton(icon: Icons.g_mobiledata_rounded),
-                                SizedBox(width: 16),
-                                _SocialButton(icon: Icons.apple_rounded),
-                                SizedBox(width: 16),
-                                _SocialButton(icon: Icons.facebook_rounded),
-                              ],
-                            ),
-                            const SizedBox(height: 22),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                const Text(
-                                  "Don't have an account? ",
-                                  style: TextStyle(color: _ink, fontSize: 13),
-                                ),
-                                GestureDetector(
-                                  onTap: () {
-                                    Navigator.of(context).pushReplacement(
-                                      MaterialPageRoute(
-                                        builder: (_) => const RegisterScreen(),
-                                      ),
-                                    );
-                                  },
-                                  child: const Text(
-                                    'Sign Up',
-                                    style: TextStyle(
-                                      color: _blue,
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -343,6 +311,7 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget _buildField({
     required TextEditingController controller,
     required String hint,
+    required IconData prefixIcon,
     TextInputType? keyboardType,
     bool obscureText = false,
     Widget? suffix,
@@ -356,59 +325,35 @@ class _LoginScreenState extends State<LoginScreen> {
       style: const TextStyle(color: _ink, fontSize: 14),
       decoration: InputDecoration(
         hintText: hint,
-        hintStyle: const TextStyle(color: _blue, fontSize: 14),
-        filled: true,
-        fillColor: _softBlue,
+        hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 14),
+        prefixIcon: Icon(prefixIcon, size: 20, color: _muted),
         suffixIcon: suffix,
+        filled: true,
+        fillColor: _softBg,
         contentPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 15,
+          horizontal: 14,
+          vertical: 14,
         ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide.none,
+          borderSide: const BorderSide(color: _border),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: _borderBlue),
+          borderSide: const BorderSide(color: _border),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: _blue, width: 1.4),
+          borderSide: const BorderSide(color: _primary, width: 1.5),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: _blue, width: 1.4),
+          borderSide: const BorderSide(color: Color(0xFFDC2626)),
         ),
         focusedErrorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: _blue, width: 1.4),
+          borderSide: const BorderSide(color: Color(0xFFDC2626), width: 1.5),
         ),
-      ),
-    );
-  }
-}
-
-class _SocialButton extends StatelessWidget {
-  const _SocialButton({required this.icon});
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 52,
-      height: 52,
-      decoration: BoxDecoration(
-        color: _LoginScreenState._softBlue,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: _LoginScreenState._blue.withValues(alpha: 0.25),
-        ),
-      ),
-      child: Icon(
-        icon,
-        color: _LoginScreenState._blue,
-        size: 28,
       ),
     );
   }

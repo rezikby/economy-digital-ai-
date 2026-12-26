@@ -67,6 +67,30 @@ class _AdminDashboardViewState extends State<_AdminDashboardView> {
               backgroundColor: _background,
               foregroundColor: _textPrimary,
               title: Text(_selectedSection),
+              actions: [
+                IconButton(
+                  tooltip: 'Profil Super Admin',
+                  onPressed: () {
+                    setState(() => _selectedSection = 'Profil');
+                    widget.controller.setDashboardVisible(false);
+                  },
+                  icon: CircleAvatar(
+                    radius: 15,
+                    backgroundColor: _surface,
+                    child: Text(
+                      widget.identity.email.isEmpty
+                          ? 'A'
+                          : widget.identity.email.substring(0, 1).toUpperCase(),
+                      style: const TextStyle(
+                        color: _navy,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
             ),
       drawer: isWide
           ? null
@@ -136,7 +160,11 @@ class _AdminDashboardViewState extends State<_AdminDashboardView> {
   Widget _buildContent(bool isWide) {
     return Column(
       children: [
-        if (isWide) _DashboardTopBar(email: widget.identity.email),
+        if (isWide)
+          _DashboardTopBar(
+            email: widget.identity.email,
+            onProfileTap: () => _selectSection('Profil'),
+          ),
         Expanded(
           child: _selectedSection == 'Dashboard'
               ? SingleChildScrollView(
@@ -211,6 +239,16 @@ class _AdminDashboardViewState extends State<_AdminDashboardView> {
       accessTokenProvider: () => widget.authService.currentAccessToken,
     ),
     'Kesehatan Sistem' => const SuperAdminSystemHealthScreen(),
+    'Profil' => UserProfileView(
+      roleLabel: 'Super Admin',
+      displayName: widget.identity.displayName,
+      email: widget.identity.email,
+      accountStatus: 'ACTIVE',
+      userId: widget.identity.id,
+      canEdit: false,
+      accentColor: _navy,
+      onLogout: _signOut,
+    ),
     _ => SuperAdminModulePlaceholder(
       title: _selectedSection,
       icon: _DashboardNavigation.iconFor(_selectedSection),

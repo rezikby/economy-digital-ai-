@@ -1440,6 +1440,86 @@ def _execute_staged_action(record: dict[str, Any]) -> tuple[dict[str, Any], str]
             "expires_in_minutes": 5,
         }, msg
 
+    if tool_name == "kirim_penawaran_langsung_ke_pembeli":
+        buyer_id = str(payload.get("buyer_id") or "").strip()
+        buyer_name = str(payload.get("buyer_name") or "Pembeli").strip()
+        product_id = str(payload.get("product_id") or "").strip()
+        product_name = str(payload.get("product_name") or "Produk").strip()
+        category = str(payload.get("category") or "Lainnya").strip() or "Lainnya"
+        location = str(payload.get("location") or "-").strip() or "-"
+        unit = str(payload.get("unit") or "pcs").strip() or "pcs"
+        harga_satuan = int(payload.get("harga_satuan") or 0)
+        jumlah = int(payload.get("jumlah") or 1)
+        pesan = str(payload.get("pesan") or "").strip()
+
+        created_req = supabase_service_request(
+            "POST",
+            "rest/v1/buyer_requests",
+            payload={
+                "buyer_id": buyer_id,
+                "product_name": product_name,
+                "category": category,
+                "quantity": jumlah,
+                "location": location,
+                "budget": harga_satuan * jumlah,
+                "status": "MATCHED",
+            },
+            prefer="return=representation",
+        )
+        req_row = (
+            created_req[0] if isinstance(created_req, list) and created_req else {}
+        )
+        request_id = str(req_row.get("id") or "")
+        if not request_id:
+            raise ValueError("Gagal membuat tautan penawaran untuk pembeli.")
+
+        expires_at = (datetime.now(timezone.utc) + timedelta(minutes=5)).isoformat()
+        created_offer = supabase_service_request(
+            "POST",
+            "rest/v1/seller_offers",
+            payload={
+                "request_id": request_id,
+                "seller_id": user_id,
+                "product_id": product_id,
+                "offered_price": harga_satuan,
+                "offered_quantity": jumlah,
+                "message": pesan or f"Penawaran langsung dari toko untuk produk {product_name}.",
+                "status": "PENDING",
+                "expires_at": expires_at,
+            },
+            prefer="return=representation",
+        )
+        offer_row = (
+            created_offer[0]
+            if isinstance(created_offer, list) and created_offer
+            else {}
+        )
+        offer_id = str(offer_row.get("id") or "")
+        _record_ai_audit(
+            user_id=user_id,
+            role=role,
+            tool_name=tool_name,
+            summary=(
+                f"Disetujui: Kirim penawaran langsung {product_name} "
+                f"({_format_rupiah(harga_satuan)} x {jumlah} {unit}) ke {buyer_name}"
+            ),
+            requires_approval=True,
+            approval_status="APPROVED",
+        )
+        msg = (
+            f"Penawaran langsung '{product_name}' ({jumlah} {unit} x "
+            f"{_format_rupiah(harga_satuan)}) berhasil dikirim ke {buyer_name}! "
+            "Penawaran ini langsung muncul di menu Penawaran Masuk pembeli (berlaku 5 menit)."
+        )
+        return {
+            "ok": True,
+            "offer_id": offer_id,
+            "request_id": request_id,
+            "buyer_name": buyer_name,
+            "status": "PENDING",
+            "expires_in_minutes": 5,
+        }, msg
+
     if tool_name == "ubah_stok_produk":
         product_id = str(payload.get("product_id") or "").strip()
         stok_baru = int(payload.get("stok_baru") or 0)
@@ -1462,6 +1542,47 @@ def _execute_staged_action(record: dict[str, Any]) -> tuple[dict[str, Any], str]
         )
         msg = f"Stok produk '{product_name}' berhasil diperbarui menjadi {stok_baru} {unit}."
         return {"ok": True, "product_name": product_name, "stock": stok_baru}, msg
+
+    if tool_name == "ubah_harga_produk":
+        product_id = str(payload.get("product_id") or "").strip()
+        product_name = str(payload.get("product_name") or "Produk")
+        unit = str(payload.get("unit") or "pcs")
+        patch_payload: dict[str, Any] = {}
+        if payload.get("harga_baru") is not None:
+            patch_payload["price"] = int(payload["harga_baru"])
+        if payload.get("harga_minimum_baru") is not None:
+            patch_payload["min_price"] = int(payload["harga_minimum_baru"])
+        if not patch_payload:
+            raise ValueError("Tidak ada perubahan harga untuk disimpan.")
+
+        supabase_service_request(
+            "PATCH",
+            "rest/v1/products",
+            params={"id": f"eq.{product_id}", "seller_id": f"eq.{user_id}"},
+            payload=patch_payload,
+        )
+        parts: list[str] = []
+        if "price" in patch_payload:
+            parts.append(f"harga jual {_format_rupiah(patch_payload['price'])}/{unit}")
+        if "min_price" in patch_payload:
+            parts.append(
+                f"harga minimum {_format_rupiah(patch_payload['min_price'])}/{unit}"
+            )
+        summary_text = ", ".join(parts)
+        _record_ai_audit(
+            user_id=user_id,
+            role=role,
+            tool_name=tool_name,
+            summary=f"Disetujui: Ubah harga {product_name} ({summary_text})",
+            requires_approval=True,
+            approval_status="APPROVED",
+        )
+        msg = f"Harga produk '{product_name}' berhasil diperbarui ({summary_text})."
+        return {
+            "ok": True,
+            "product_name": product_name,
+            **patch_payload,
+        }, msg
 
     if tool_name == "proses_pengajuan_seller":
         application_id = str(payload.get("application_id") or "").strip()
@@ -1619,6 +1740,37 @@ def run_ai_chat(
             "rest/v1/products",
             {"select": "*", "order": "created_at.desc", "limit": "50"},
         )
+        kw = kata_kunci.strip().lower()
+        cat = kategori.strip().lower()
+        loc = lokasi.strip().lower()
+
+        seller_ids = sorted(
+            {
+                str(p.get("seller_id")).strip()
+                for p in rows
+                if p.get("seller_id")
+            }
+        )
+        seller_names: dict[str, str] = {}
+        business_names: dict[str, str] = {}
+        if seller_ids:
+            in_clause = f"in.({','.join(seller_ids)})"
+            for prof in _safe_service_get(
+                "rest/v1/profiles",
+                {"select": "id,full_name,email", "id": in_clause},
+            ):
+                pid = str(prof.get("id") or "")
+                if pid:
+                    seller_names[pid] = str(
+                        prof.get("full_name") or prof.get("email") or ""
+                    ).strip()
+            for biz in _safe_service_get(
+                "rest/v1/businesses",
+                {"select": "owner_id,name", "owner_id": in_clause},
+            ):
+                oid = str(biz.get("owner_id") or "")
+                if oid and biz.get("name"):
+                    business_names[oid] = str(biz.get("name")).strip()
 
         matched: list[dict[str, Any]] = []
         for p in rows:
@@ -1629,8 +1781,11 @@ def run_ai_chat(
             p_loc = str(p.get("location") or "")
             desc = str(p.get("description") or "")
             price = int(float(p.get("price") or 0))
+            sid = str(p.get("seller_id") or "")
+            seller_name = seller_names.get(sid) or ""
+            business_name = business_names.get(sid) or ""
 
-            if kw and kw not in f"{name} {p_cat} {p_loc} {desc}".lower():
+            if kw and kw not in f"{name} {p_cat} {p_loc} {desc} {seller_name} {business_name}".lower():
                 continue
             if cat and cat not in p_cat.lower():
                 continue
@@ -1649,6 +1804,8 @@ def run_ai_chat(
                     "category": p_cat,
                     "location": p_loc,
                     "quality": p.get("quality"),
+                    "seller_name": seller_name or None,
+                    "business_name": business_name or None,
                 }
             )
         return {"total": len(matched), "products": matched[:15]}
@@ -1902,6 +2059,103 @@ def run_ai_chat(
         )
         return {"total": len(rows), "buyer_requests": rows}
 
+    def cari_calon_pembeli(kata_kunci_produk: str = "") -> dict[str, Any]:
+        """Mencari daftar calon pembeli potensial dari 3 sumber: permintaan pembeli terbuka (buyer_requests), riwayat pelanggan yang pernah belanja (orders), dan daftar pembeli aktif terdaftar (profiles). Gunakan tool ini saat penjual ingin mencari pembeli untuk produknya."""
+        tools_used.append("cari_calon_pembeli")
+        kw = kata_kunci_produk.strip().lower()
+
+        # 1. Permintaan pembeli terbuka
+        open_reqs = _safe_service_get(
+            "rest/v1/buyer_requests",
+            {
+                "select": "id,buyer_id,product_name,category,quantity,location,budget,status,created_at",
+                "status": "in.(OPEN,MATCHED,NEGOTIATING)",
+                "order": "created_at.desc",
+                "limit": "20",
+            },
+        )
+        matched_reqs = [
+            r
+            for r in open_reqs
+            if not kw
+            or kw
+            in f"{r.get('product_name') or ''} {r.get('category') or ''} {r.get('location') or ''}".lower()
+        ]
+
+        # 2. Riwayat pembeli yang pernah bertransaksi (repeat customers / leads)
+        order_rows = _safe_service_get(
+            "rest/v1/orders",
+            {
+                "select": "buyer_id,buyer_name,product_name,quantity,total,total_amount,shipping_address,status,created_at",
+                "order": "created_at.desc",
+                "limit": "60",
+            },
+        )
+        buyers_from_orders: dict[str, dict[str, Any]] = {}
+        for o in order_rows:
+            bid = str(o.get("buyer_id") or "").strip()
+            if not bid:
+                continue
+            pname = str(o.get("product_name") or "").strip()
+            entry = buyers_from_orders.setdefault(
+                bid,
+                {
+                    "buyer_id": bid,
+                    "nama_pembeli": str(o.get("buyer_name") or "Pembeli").strip(),
+                    "jumlah_transaksi": 0,
+                    "produk_pernah_dibeli": [],
+                    "lokasi_terakhir": str(o.get("shipping_address") or "-").strip(),
+                },
+            )
+            entry["jumlah_transaksi"] += 1
+            if pname and pname not in entry["produk_pernah_dibeli"]:
+                entry["produk_pernah_dibeli"].append(pname)
+
+        past_buyers = list(buyers_from_orders.values())
+        if kw:
+            prioritized = [
+                b
+                for b in past_buyers
+                if kw in " ".join(b["produk_pernah_dibeli"]).lower()
+            ]
+            others = [b for b in past_buyers if b not in prioritized]
+            past_buyers = prioritized + others
+
+        # 3. Daftar pembeli aktif terdaftar di platform
+        profile_rows = _safe_service_get(
+            "rest/v1/profiles",
+            {
+                "select": "id,full_name,phone,account_status",
+                "is_buyer": "eq.true",
+                "is_superadmin": "eq.false",
+                "account_status": "eq.ACTIVE",
+                "order": "created_at.desc",
+                "limit": "25",
+            },
+        )
+        active_buyers = []
+        for prof in profile_rows:
+            pid = str(prof.get("id") or "")
+            if not pid or pid == user_id:
+                continue
+            active_buyers.append(
+                {
+                    "buyer_id": pid,
+                    "nama": str(prof.get("full_name") or "Pembeli").strip(),
+                    "phone": str(prof.get("phone") or "-").strip() or "-",
+                    "pernah_transaksi": pid in buyers_from_orders,
+                }
+            )
+
+        return {
+            "permintaan_terbuka": matched_reqs[:10],
+            "total_permintaan_terbuka": len(matched_reqs),
+            "pembeli_dari_riwayat_pesanan": past_buyers[:10],
+            "total_pembeli_riwayat": len(past_buyers),
+            "pembeli_aktif_terdaftar": active_buyers[:15],
+            "total_pembeli_aktif": len(active_buyers),
+        }
+
     def kirim_penawaran_ke_pembeli(
         request_id: str,
         harga_satuan: int,
@@ -1981,6 +2235,110 @@ def run_ai_chat(
             "message": "Draft penawaran sudah disiapkan dan menunggu persetujuan penjual lewat tombol Setujui / Tolak.",
         }
 
+    def kirim_penawaran_langsung_ke_pembeli(
+        buyer_id: str,
+        product_id: str,
+        harga_satuan: int,
+        jumlah: int,
+        pesan: str = "",
+    ) -> dict[str, Any]:
+        """Menyiapkan draft penawaran langsung dari penjual ke pembeli tertentu (tanpa menunggu pembeli membuat permintaan terlebih dahulu). Penawaran akan langsung masuk ke menu Penawaran Masuk pembeli (timer 5 menit). Memvalidasi stok & harga minimum, dan memerlukan persetujuan penjual (Human-in-the-Loop) sebelum dikirim."""
+        tools_used.append("kirim_penawaran_langsung_ke_pembeli")
+        if harga_satuan <= 0 or jumlah < 1:
+            return {"ok": False, "error": "Harga satuan harus > 0 dan jumlah minimal 1."}
+
+        buyers = _safe_service_get(
+            "rest/v1/profiles",
+            {
+                "select": "id,full_name,email,is_buyer",
+                "id": f"eq.{buyer_id.strip()}",
+                "limit": "1",
+            },
+        )
+        if not buyers:
+            return {"ok": False, "error": "Akun pembeli tidak ditemukan."}
+        buyer_name = str(
+            buyers[0].get("full_name") or buyers[0].get("email") or "Pembeli"
+        ).strip()
+
+        prods = _safe_service_get(
+            "rest/v1/products",
+            {
+                "select": "id,name,category,location,unit,price,min_price,stock,seller_id",
+                "id": f"eq.{product_id.strip()}",
+                "seller_id": f"eq.{user_id}",
+                "limit": "1",
+            },
+        )
+        if not prods:
+            return {"ok": False, "error": "Produk tidak ditemukan atau bukan milik toko Anda."}
+
+        prod = prods[0]
+        stock = int(float(prod.get("stock") or 0))
+        if stock < jumlah:
+            return {
+                "ok": False,
+                "error": f"Stok tidak mencukupi. Stok tersedia hanya {stock}.",
+            }
+        min_price = prod.get("min_price")
+        if min_price is not None and harga_satuan < int(float(min_price)):
+            return {
+                "ok": False,
+                "error": (
+                    f"Harga penawaran {_format_rupiah(harga_satuan)} di bawah "
+                    f"harga minimum produk ({_format_rupiah(int(float(min_price)))})."
+                ),
+            }
+
+        product_name = str(prod.get("name") or "Produk").strip()
+        unit = str(prod.get("unit") or "pcs").strip() or "pcs"
+        total_offer = harga_satuan * jumlah
+        details = [
+            {"label": "Pembeli Tujuan", "value": buyer_name},
+            {"label": "Produk", "value": product_name},
+            {"label": "Harga Penawaran", "value": f"{_format_rupiah(harga_satuan)}/{unit}"},
+            {"label": "Jumlah", "value": f"{jumlah} {unit}"},
+            {"label": "Total", "value": _format_rupiah(total_offer)},
+            {"label": "Masa Berlaku", "value": "5 menit (Penawaran Masuk)"},
+        ]
+        if pesan.strip():
+            details.append({"label": "Pesan", "value": pesan.strip()})
+
+        staged = _stage_pending_action(
+            user_id=user_id,
+            user_name=user_name,
+            user_email=user_email,
+            role=role,
+            tool_name="kirim_penawaran_langsung_ke_pembeli",
+            title="Konfirmasi Kirim Penawaran Langsung",
+            summary=(
+                f"Tawarkan '{product_name}' ({jumlah} {unit} @ "
+                f"{_format_rupiah(harga_satuan)}) ke {buyer_name}."
+            ),
+            details=details,
+            payload={
+                "buyer_id": str(buyers[0]["id"]),
+                "buyer_name": buyer_name,
+                "product_id": str(prod["id"]),
+                "product_name": product_name,
+                "category": str(prod.get("category") or "Lainnya"),
+                "location": str(prod.get("location") or "-"),
+                "unit": unit,
+                "harga_satuan": harga_satuan,
+                "jumlah": jumlah,
+                "pesan": pesan.strip(),
+            },
+        )
+        pending_actions.append(staged)
+        return {
+            "ok": True,
+            "requires_approval": True,
+            "action_id": staged["id"],
+            "buyer_name": buyer_name,
+            "product_name": product_name,
+            "message": "Draft penawaran langsung sudah disiapkan dan menunggu persetujuan penjual lewat tombol Setujui / Tolak.",
+        }
+
     def ubah_stok_produk(product_id: str, stok_baru: int) -> dict[str, Any]:
         """Menyiapkan draft perubahan jumlah stok produk milik toko penjual. Memerlukan persetujuan penjual (Human-in-the-Loop) sebelum disimpan."""
         tools_used.append("ubah_stok_produk")
@@ -2032,6 +2390,105 @@ def run_ai_chat(
             "old_stock": old_stock,
             "new_stock": stok_baru,
             "message": "Draft perubahan stok sudah disiapkan dan menunggu persetujuan penjual lewat tombol Setujui / Tolak.",
+        }
+
+    def ubah_harga_produk(
+        product_id: str,
+        harga_baru: int = 0,
+        harga_minimum_baru: int = 0,
+    ) -> dict[str, Any]:
+        """Menyiapkan draft perubahan harga jual dan/atau batas harga minimum produk milik toko penjual. Isi 0 pada parameter yang tidak ingin diubah. Memerlukan persetujuan penjual (Human-in-the-Loop) sebelum disimpan."""
+        tools_used.append("ubah_harga_produk")
+        if harga_baru <= 0 and harga_minimum_baru <= 0:
+            return {
+                "ok": False,
+                "error": "Isi minimal salah satu: harga_baru atau harga_minimum_baru (harus > 0).",
+            }
+        prods = _safe_service_get(
+            "rest/v1/products",
+            {
+                "select": "id,name,price,min_price,unit,seller_id",
+                "id": f"eq.{product_id.strip()}",
+                "seller_id": f"eq.{user_id}",
+                "limit": "1",
+            },
+        )
+        if not prods:
+            return {
+                "ok": False,
+                "error": "Produk tidak ditemukan atau bukan milik toko Anda.",
+            }
+
+        prod = prods[0]
+        product_name = str(prod.get("name") or "Produk")
+        old_price = int(float(prod.get("price") or 0))
+        old_min_raw = prod.get("min_price")
+        old_min = int(float(old_min_raw)) if old_min_raw is not None else None
+        unit = str(prod.get("unit") or "pcs")
+
+        effective_price = harga_baru if harga_baru > 0 else old_price
+        effective_min = harga_minimum_baru if harga_minimum_baru > 0 else old_min
+
+        if effective_min is not None and effective_min > effective_price:
+            return {
+                "ok": False,
+                "error": (
+                    f"Harga minimum ({_format_rupiah(effective_min)}) tidak boleh "
+                    f"lebih tinggi dari harga jual ({_format_rupiah(effective_price)})."
+                ),
+            }
+
+        details: list[dict[str, str]] = [
+            {"label": "Produk", "value": product_name},
+        ]
+        summary_parts: list[str] = []
+        action_payload: dict[str, Any] = {
+            "product_id": str(prod["id"]),
+            "product_name": product_name,
+            "unit": unit,
+        }
+        if harga_baru > 0:
+            details.append(
+                {
+                    "label": "Harga Jual",
+                    "value": f"{_format_rupiah(old_price)} → {_format_rupiah(harga_baru)}/{unit}",
+                }
+            )
+            summary_parts.append(f"harga jual jadi {_format_rupiah(harga_baru)}")
+            action_payload["harga_baru"] = harga_baru
+        if harga_minimum_baru > 0:
+            old_min_label = _format_rupiah(old_min) if old_min is not None else "-"
+            details.append(
+                {
+                    "label": "Harga Minimum",
+                    "value": f"{old_min_label} → {_format_rupiah(harga_minimum_baru)}/{unit}",
+                }
+            )
+            summary_parts.append(
+                f"harga minimum jadi {_format_rupiah(harga_minimum_baru)}"
+            )
+            action_payload["harga_minimum_baru"] = harga_minimum_baru
+
+        staged = _stage_pending_action(
+            user_id=user_id,
+            user_name=user_name,
+            user_email=user_email,
+            role=role,
+            tool_name="ubah_harga_produk",
+            title="Konfirmasi Perubahan Harga",
+            summary=f"Ubah '{product_name}': {', '.join(summary_parts)}.",
+            details=details,
+            payload=action_payload,
+        )
+        pending_actions.append(staged)
+        return {
+            "ok": True,
+            "requires_approval": True,
+            "action_id": staged["id"],
+            "product_name": product_name,
+            "new_price": effective_price,
+            "new_min_price": effective_min,
+            "message": "Draft perubahan harga sudah disiapkan dan menunggu persetujuan penjual lewat tombol Setujui / Tolak.",
         }
 
     # ------------------------------------------------------------------
@@ -2234,16 +2691,23 @@ def run_ai_chat(
         tools = [
             lihat_produk_toko_saya,
             ubah_stok_produk,
+            ubah_harga_produk,
             lihat_pesanan_masuk_toko,
             lihat_permintaan_pembeli_terbuka,
+            cari_calon_pembeli,
             kirim_penawaran_ke_pembeli,
+            kirim_penawaran_langsung_ke_pembeli,
             cari_produk,
         ]
         role_label = "Penjual"
         role_hint = (
-            "Kamu adalah AI Business Agent untuk Penjual. Kamu bisa mengecek & menyiapkan perubahan stok produk toko, "
-            "melihat pesanan masuk, melihat permintaan pembeli terbuka, serta menyiapkan penawaran (timer 5 menit) "
-            "selama harga tidak di bawah batas harga minimum penjual."
+            "Kamu adalah AI Business Agent untuk Penjual. Kamu bisa mengecek & menyiapkan perubahan stok maupun "
+            "harga jual/harga minimum produk toko, melihat pesanan masuk, mencari calon pembeli potensial "
+            "(gunakan cari_calon_pembeli agar selain permintaan pembeli terbuka, kamu juga bisa menampilkan "
+            "daftar pelanggan dari riwayat pesanan dan daftar pembeli aktif terdaftar meski permintaan terbuka kosong), "
+            "menyiapkan penawaran untuk permintaan terbuka (kirim_penawaran_ke_pembeli), MAUPUN langsung mengirimkan "
+            "penawaran produk ke pembeli tertentu (kirim_penawaran_langsung_ke_pembeli) yang akan masuk ke menu "
+            "Penawaran Masuk pembeli (timer 5 menit) selama harga tidak di bawah batas harga minimum penjual."
         )
     else:
         tools = [

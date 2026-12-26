@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../../shared/ai_chat_sheet.dart';
+import '../../shared/user_profile_view.dart';
 import 'ajukan_penjual_screen.dart';
 import 'cari_produk_screen.dart';
 import 'penawaran_masuk_screen.dart';
@@ -17,10 +19,13 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
   final _supabase = Supabase.instance.client;
   late Future<Map<String, dynamic>?> _profileFuture;
   bool _isLoggingOut = false;
+  int _selectedTab = 0;
 
-  static const _bg = Color(0xFFF0F3F8);
-  static const _primary = Color(0xFF456BE8);
-  static const _ink = Color(0xFF1E293B);
+  static const _bg = Color(0xFFF4F7FC);
+  static const _primary = Color(0xFF2563EB);
+  static const _navy = Color(0xFF0F2D6B);
+  static const _muted = Color(0xFF64748B);
+  static const _border = Color(0xFFE2E8F0);
 
   @override
   void initState() {
@@ -32,6 +37,10 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
     final user = _supabase.auth.currentUser;
     if (user == null) return null;
     return _supabase.from('profiles').select().eq('id', user.id).maybeSingle();
+  }
+
+  void _refreshProfile() {
+    setState(() => _profileFuture = _loadProfile());
   }
 
   Future<void> _logout() async {
@@ -72,92 +81,253 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final showOuterChrome = _selectedTab == 0 || _selectedTab == 3;
+
     return Scaffold(
       backgroundColor: _bg,
-      appBar: AppBar(
-        title: const Text('Dashboard Pembeli'),
-        backgroundColor: _primary,
-        foregroundColor: Colors.white,
-        actions: [
-          IconButton(
-            tooltip: 'Muat ulang',
-            icon: const Icon(Icons.refresh),
-            onPressed: () => setState(() => _profileFuture = _loadProfile()),
+      appBar: showOuterChrome
+          ? AppBar(
+              title: Text(_selectedTab == 0 ? 'Beranda Pembeli' : 'Profil Saya'),
+              backgroundColor: _primary,
+              foregroundColor: Colors.white,
+              elevation: 0,
+              actions: [
+                IconButton(
+                  tooltip: 'Muat ulang',
+                  icon: const Icon(Icons.refresh),
+                  onPressed: _refreshProfile,
+                ),
+                IconButton(
+                  tooltip: 'Keluar',
+                  icon: _isLoggingOut
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.logout),
+                  onPressed: _isLoggingOut ? null : _logout,
+                ),
+              ],
+            )
+          : null,
+      floatingActionButton: _selectedTab == 0
+          ? FloatingActionButton.extended(
+              backgroundColor: _primary,
+              foregroundColor: Colors.white,
+              icon: const Icon(Icons.auto_awesome_outlined),
+              label: const Text('Tanya AI'),
+              onPressed: () => showAiAssistantBottomSheet(
+                context,
+                subtitle: 'AI Asisten Pembeli (Gemini)',
+                welcomeMessage:
+                    'Halo! Saya bisa membantu mencarikan produk lokal sesuai lokasi/anggaran, '
+                    'atau mengecek status pesanan dan permintaanmu.',
+                quickPrompts: const [
+                  'Produk apa saja yang tersedia?',
+                  'Cek status pesanan saya',
+                  'Cari ikan segar',
+                ],
+                headerColor: _primary,
+              ),
+            )
+          : null,
+      body: _buildTabBody(),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _selectedTab,
+        backgroundColor: Colors.white,
+        indicatorColor: const Color(0xFFDBEAFE),
+        onDestinationSelected: (idx) => setState(() => _selectedTab = idx),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home_rounded, color: _primary),
+            label: 'Beranda',
           ),
-          IconButton(
-            tooltip: 'Keluar',
-            icon: _isLoggingOut
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
-                : const Icon(Icons.logout),
-            onPressed: _isLoggingOut ? null : _logout,
+          NavigationDestination(
+            icon: Icon(Icons.storefront_outlined),
+            selectedIcon: Icon(Icons.storefront_rounded, color: _primary),
+            label: 'Produk',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.shopping_bag_outlined),
+            selectedIcon: Icon(Icons.shopping_bag_rounded, color: _primary),
+            label: 'Pesanan',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline_rounded),
+            selectedIcon: Icon(Icons.person_rounded, color: _primary),
+            label: 'Profil',
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: _primary,
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.auto_awesome_outlined),
-        label: const Text('Tanya AI'),
-        onPressed: () => showAiAssistantBottomSheet(
-          context,
-          subtitle: 'AI Asisten Pembeli (Gemini)',
-          welcomeMessage:
-              'Halo! Saya bisa membantu mencarikan produk lokal sesuai lokasi/anggaran, '
-              'atau mengecek status pesanan dan permintaanmu.',
-          quickPrompts: const [
-            'Produk apa saja yang tersedia?',
-            'Cek status pesanan saya',
-            'Cari ikan segar',
-          ],
-          headerColor: _primary,
-        ),
-      ),
-      body: FutureBuilder<Map<String, dynamic>?>(
-        future: _profileFuture,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
+    );
+  }
 
-          final profile = snapshot.data;
-          final fullName = profile?['full_name'] ?? 'Pembeli';
-          final accountStatus = profile?['account_status'] ?? 'ACTIVE';
-          final isSeller = profile?['is_seller'] == true;
+  Widget _buildTabBody() {
+    if (_selectedTab == 1) {
+      return const CariProdukScreen();
+    }
+    if (_selectedTab == 2) {
+      return const PesananSayaScreen();
+    }
 
-          return ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
+    return FutureBuilder<Map<String, dynamic>?>(
+      future: _profileFuture,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        final profile = snapshot.data;
+        final fullName = (profile?['full_name'] ?? 'Pembeli').toString();
+        final email =
+            (profile?['email'] ?? _supabase.auth.currentUser?.email ?? '')
+                .toString();
+        final phone = profile?['phone']?.toString();
+        final accountStatus = (profile?['account_status'] ?? 'ACTIVE').toString();
+        final isSeller = profile?['is_seller'] == true;
+
+        if (_selectedTab == 3) {
+          return UserProfileView(
+            roleLabel: isSeller ? 'Pembeli • Penjual' : 'Pembeli',
+            displayName: fullName,
+            email: email,
+            phone: phone,
+            accountStatus: accountStatus,
+            accentColor: _primary,
+            onProfileUpdated: _refreshProfile,
+            onLogout: _logout,
+            extraActions: [
+              if (!isSeller)
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: _border),
+                  ),
+                  child: Row(
+                    children: [
+                      const CircleAvatar(
+                        backgroundColor: Color(0xFFEFF6FF),
+                        child: Icon(Icons.storefront_outlined, color: _primary),
+                      ),
+                      const SizedBox(width: 12),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Mulai Berjualan',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: _navy,
+                              ),
+                            ),
+                            Text(
+                              'Aktifkan mode penjual untuk buka toko lokal.',
+                              style: TextStyle(fontSize: 12, color: _muted),
+                            ),
+                          ],
+                        ),
+                      ),
+                      FilledButton(
+                        style: FilledButton.styleFrom(backgroundColor: _primary),
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const AjukanPenjualScreen(),
+                          ),
+                        ),
+                        child: const Text('Ajukan'),
+                      ),
+                    ],
+                  ),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+            ],
+          );
+        }
+
+        return RefreshIndicator(
+          onRefresh: () async => _refreshProfile(),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+            children: [
+              // Kartu Sapaan Modern
+              Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [_primary, _navy],
+                  ),
+                  borderRadius: BorderRadius.circular(18),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x1F2563EB),
+                      blurRadius: 18,
+                      offset: Offset(0, 8),
+                    ),
+                  ],
+                ),
+                child: Row(
                   children: [
-                    Text(
-                      'Halo, $fullName',
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: _ink,
+                    CircleAvatar(
+                      radius: 26,
+                      backgroundColor: Colors.white,
+                      child: Text(
+                        fullName.isEmpty
+                            ? 'P'
+                            : fullName.substring(0, 1).toUpperCase(),
+                        style: const TextStyle(
+                          color: _primary,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 6),
-                    Text('Status akun: $accountStatus'),
-                    Text('Role: Pembeli${isSeller ? ' • Penjual' : ''}'),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Halo, $fullName',
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Role: Pembeli${isSeller ? ' • Penjual' : ''}  •  $accountStatus',
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              color: Color(0xFFDCE7FF),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 18),
+              const Text(
+                'Menu Utama',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: _navy,
+                ),
+              ),
+              const SizedBox(height: 10),
               GridView.count(
                 crossAxisCount: 2,
                 shrinkWrap: true,
@@ -167,16 +337,13 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
                 childAspectRatio: 1.25,
                 children: [
                   _MenuCard(
-                    icon: Icons.search,
+                    icon: Icons.search_rounded,
                     title: 'Cari Produk',
                     subtitle: 'Rekomendasi AI',
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const CariProdukScreen()),
-                    ),
+                    onTap: () => setState(() => _selectedTab = 1),
                   ),
                   _MenuCard(
-                    icon: Icons.post_add,
+                    icon: Icons.post_add_rounded,
                     title: 'Buat Permintaan',
                     subtitle: 'Request ke AI Agent',
                     onTap: () => Navigator.push(
@@ -201,44 +368,49 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
                     icon: Icons.shopping_bag_outlined,
                     title: 'Pesanan Saya',
                     subtitle: 'Bayar & lacak resi',
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const PesananSayaScreen(),
-                      ),
-                    ),
+                    onTap: () => setState(() => _selectedTab = 2),
                   ),
                 ],
               ),
               if (!isSeller) ...[
                 const SizedBox(height: 20),
                 Container(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
-                    color: _primary,
-                    borderRadius: BorderRadius.circular(14),
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: _border),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Ingin mulai berjualan?',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                        ),
+                      const Row(
+                        children: [
+                          Icon(Icons.storefront_outlined, color: _primary),
+                          SizedBox(width: 8),
+                          Text(
+                            'Ingin mulai berjualan?',
+                            style: TextStyle(
+                              color: _navy,
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 6),
                       const Text(
-                        'Ajukan aktivasi mode penjual untuk diperiksa AI Admin.',
-                        style: TextStyle(color: Colors.white70, fontSize: 13),
+                        'Ajukan aktivasi mode penjual untuk diverifikasi oleh Super Admin.',
+                        style: TextStyle(color: _muted, fontSize: 13),
                       ),
                       const SizedBox(height: 12),
-                      ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: _primary,
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: _primary,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                         ),
                         onPressed: () => Navigator.push(
                           context,
@@ -253,9 +425,9 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
                 ),
               ],
             ],
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 }
@@ -277,23 +449,38 @@ class _MenuCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(16),
       child: Container(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(15),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, color: const Color(0xFF456BE8), size: 28),
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFEFF6FF),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon, color: const Color(0xFF2563EB), size: 22),
+            ),
             const SizedBox(height: 10),
-            Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+            Text(
+              title,
+              style: const TextStyle(
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF0F2D6B),
+              ),
+            ),
+            const SizedBox(height: 2),
             Text(
               subtitle,
-              style: const TextStyle(fontSize: 12, color: Colors.black54),
+              style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
             ),
           ],
         ),

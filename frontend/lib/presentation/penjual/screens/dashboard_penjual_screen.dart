@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../shared/ai_chat_sheet.dart';
+import '../../shared/user_profile_view.dart';
 import '../penjual_routes.dart';
 import '../repositories/penjual_repository.dart';
 import '../widgets/penjual_state_widgets.dart';
@@ -30,6 +31,7 @@ class _DashboardPenjualScreenState extends State<DashboardPenjualScreen> {
   late Future<_DashboardSnapshot> _dashboardFuture;
   PenjualRepository? _repository;
   bool _isLoggingOut = false;
+  int _selectedTab = 0;
 
   static const _bg = penjualBgColor;
   static const _primary = penjualPrimaryColor;
@@ -56,10 +58,25 @@ class _DashboardPenjualScreenState extends State<DashboardPenjualScreen> {
   Future<_DashboardSnapshot> _loadDashboard() async {
     final profile = await (widget.profileLoader ?? _defaultProfileLoader)();
     final alerts = <_SellerAlertItem>[];
+    Map<String, dynamic>? business;
 
     final hasSession =
         widget.repository != null ||
         Supabase.instance.client.auth.currentSession != null;
+    if (widget.profileLoader == null) {
+      try {
+        final user = Supabase.instance.client.auth.currentUser;
+        if (user != null) {
+          business = await Supabase.instance.client
+              .from('businesses')
+              .select('id, name, category, address, description')
+              .eq('owner_id', user.id)
+              .maybeSingle();
+        }
+      } catch (_) {
+        // Abaikan jika gagal memuat info toko
+      }
+    }
     if (hasSession) {
       try {
         final stats = await _resolveRepository().fetchStatistics(days: 30);
@@ -104,7 +121,11 @@ class _DashboardPenjualScreenState extends State<DashboardPenjualScreen> {
       }
     }
 
-    return _DashboardSnapshot(profile: profile, alerts: alerts);
+    return _DashboardSnapshot(
+      profile: profile,
+      alerts: alerts,
+      business: business,
+    );
   }
 
   void _refreshDashboard() {
@@ -355,67 +376,231 @@ class _DashboardPenjualScreenState extends State<DashboardPenjualScreen> {
       future: _dashboardFuture,
       builder: (context, snapshot) {
         final alerts = snapshot.data?.alerts ?? const <_SellerAlertItem>[];
+        final showOuterChrome = _selectedTab == 0 || _selectedTab == 3;
 
         return Scaffold(
           backgroundColor: _bg,
-          appBar: AppBar(
-            title: const Text('Dashboard Penjual'),
-            backgroundColor: _primary,
-            foregroundColor: Colors.white,
-            actions: [
-              IconButton(
-                tooltip: 'Notifikasi toko',
-                onPressed: () => _openNotificationsSheet(alerts),
-                icon: Badge(
-                  isLabelVisible: alerts.isNotEmpty,
-                  label: Text('${alerts.length}'),
-                  child: const Icon(Icons.notifications_outlined),
-                ),
+          appBar: showOuterChrome
+              ? AppBar(
+                  title: Text(
+                    _selectedTab == 0 ? 'Dashboard Penjual' : 'Profil Penjual',
+                  ),
+                  backgroundColor: _primary,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  actions: [
+                    IconButton(
+                      tooltip: 'Notifikasi toko',
+                      onPressed: () => _openNotificationsSheet(alerts),
+                      icon: Badge(
+                        isLabelVisible: alerts.isNotEmpty,
+                        label: Text('${alerts.length}'),
+                        child: const Icon(Icons.notifications_outlined),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Muat ulang dashboard',
+                      icon: const Icon(Icons.refresh),
+                      onPressed: _refreshDashboard,
+                    ),
+                    IconButton(
+                      tooltip: 'Keluar',
+                      icon: _isLoggingOut
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(Icons.logout),
+                      onPressed: _isLoggingOut ? null : _logout,
+                    ),
+                  ],
+                )
+              : null,
+          body: _buildTabContent(snapshot),
+          floatingActionButton: _selectedTab == 0
+              ? FloatingActionButton.extended(
+                  backgroundColor: _primary,
+                  foregroundColor: Colors.white,
+                  icon: const Icon(Icons.auto_awesome_outlined),
+                  label: const Text('AI Bisnis'),
+                  onPressed: () => showAiAssistantBottomSheet(
+                    context,
+                    subtitle: 'AI Business Agent Penjual (Gemini)',
+                    welcomeMessage:
+                        'Halo Penjual! Saya bisa membantu cek stok produk tokomu, '
+                        'pesanan masuk, dan permintaan pembeli yang cocok.',
+                    quickPrompts: const [
+                      'Carikan pembeli untuk produk saya',
+                      'Cek stok produk toko saya',
+                      'Ada pesanan masuk apa saja?',
+                    ],
+                    headerColor: _primary,
+                  ),
+                )
+              : null,
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: _selectedTab,
+            backgroundColor: Colors.white,
+            indicatorColor: const Color(0xFFDBEAFE),
+            onDestinationSelected: (idx) => setState(() => _selectedTab = idx),
+            destinations: const [
+              NavigationDestination(
+                icon: Icon(Icons.storefront_outlined),
+                selectedIcon: Icon(Icons.storefront_rounded, color: _primary),
+                label: 'Beranda',
               ),
-              IconButton(
-                tooltip: 'Muat ulang dashboard',
-                icon: const Icon(Icons.refresh),
-                onPressed: _refreshDashboard,
+              NavigationDestination(
+                icon: Icon(Icons.inventory_2_outlined),
+                selectedIcon: Icon(Icons.inventory_2_rounded, color: _primary),
+                label: 'Produk',
               ),
-              IconButton(
-                tooltip: 'Keluar',
-                icon: _isLoggingOut
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Icon(Icons.logout),
-                onPressed: _isLoggingOut ? null : _logout,
+              NavigationDestination(
+                icon: Icon(Icons.receipt_long_outlined),
+                selectedIcon: Icon(Icons.receipt_long_rounded, color: _primary),
+                label: 'Pesanan',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.person_outline_rounded),
+                selectedIcon: Icon(Icons.person_rounded, color: _primary),
+                label: 'Profil',
               ),
             ],
-          ),
-          body: _buildBody(snapshot),
-          floatingActionButton: FloatingActionButton.extended(
-            backgroundColor: _primary,
-            foregroundColor: Colors.white,
-            icon: const Icon(Icons.auto_awesome_outlined),
-            label: const Text('AI Bisnis'),
-            onPressed: () => showAiAssistantBottomSheet(
-              context,
-              subtitle: 'AI Business Agent Penjual (Gemini)',
-              welcomeMessage:
-                  'Halo Penjual! Saya bisa membantu cek stok produk tokomu, '
-                  'pesanan masuk, dan permintaan pembeli yang cocok.',
-              quickPrompts: const [
-                'Cek stok produk toko saya',
-                'Ada pesanan masuk apa saja?',
-                'Lihat permintaan pembeli terbuka',
-              ],
-              headerColor: _primary,
-            ),
           ),
         );
       },
     );
+  }
+
+  Widget _buildTabContent(AsyncSnapshot<_DashboardSnapshot> snapshot) {
+    if (_selectedTab == 1) {
+      return KelolaProdukScreen(repository: widget.repository);
+    }
+    if (_selectedTab == 2) {
+      return PesananMasukScreen(repository: widget.repository);
+    }
+    if (_selectedTab == 3) {
+      final profile = snapshot.data?.profile;
+      final business = snapshot.data?.business;
+      final fullName =
+          (profile?['full_name'] ?? profile?['name'] ?? 'Penjual').toString();
+      final email = (profile?['email'] ?? '').toString();
+      final phone = profile?['phone']?.toString();
+      final accountStatus = (profile?['account_status'] ?? 'ACTIVE').toString();
+      final storeName = (business?['name'] ?? '').toString().trim();
+      final storeCategory = (business?['category'] ?? '').toString().trim();
+      final storeAddress = (business?['address'] ?? '').toString().trim();
+
+      return UserProfileView(
+        roleLabel: 'Penjual',
+        displayName: fullName,
+        email: email,
+        phone: phone,
+        accountStatus: accountStatus,
+        accentColor: _primary,
+        onProfileUpdated: _refreshDashboard,
+        onLogout: _logout,
+        extraActions: [
+          if (storeName.isNotEmpty) ...[
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(Icons.storefront_rounded, color: _primary, size: 20),
+                      SizedBox(width: 8),
+                      Text(
+                        'Informasi Toko',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
+                          color: _ink,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    storeName,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
+                      color: _ink,
+                    ),
+                  ),
+                  if (storeCategory.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      'Kategori: $storeCategory',
+                      style: const TextStyle(fontSize: 13, color: Colors.black54),
+                    ),
+                  ],
+                  if (storeAddress.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      'Alamat: $storeAddress',
+                      style: const TextStyle(fontSize: 13, color: Colors.black54),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: Row(
+              children: [
+                const CircleAvatar(
+                  backgroundColor: Color(0xFFEFF6FF),
+                  child: Icon(Icons.account_balance_outlined, color: _primary),
+                ),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Rekening Pembayaran',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: _ink,
+                        ),
+                      ),
+                      Text(
+                        'Atur rekening bank / e-wallet untuk transfer pembeli.',
+                        style: TextStyle(fontSize: 12, color: Colors.black54),
+                      ),
+                    ],
+                  ),
+                ),
+                FilledButton(
+                  style: FilledButton.styleFrom(backgroundColor: _primary),
+                  onPressed: _openBankAccountDialog,
+                  child: const Text('Atur'),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+    return _buildBody(snapshot);
   }
 
   Widget _buildBody(AsyncSnapshot<_DashboardSnapshot> snapshot) {
@@ -535,10 +720,15 @@ class _DashboardPenjualScreenState extends State<DashboardPenjualScreen> {
 }
 
 class _DashboardSnapshot {
-  const _DashboardSnapshot({required this.profile, required this.alerts});
+  const _DashboardSnapshot({
+    required this.profile,
+    required this.alerts,
+    this.business,
+  });
 
   final Map<String, dynamic>? profile;
   final List<_SellerAlertItem> alerts;
+  final Map<String, dynamic>? business;
 }
 
 class _SellerAlertItem {

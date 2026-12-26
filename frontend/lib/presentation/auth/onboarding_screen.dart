@@ -283,66 +283,22 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Widget _buildSlide(_IntroSlide slide, bool isTablet) {
-    final artSize = isTablet ? 270.0 : 235.0;
+    final artSize = isTablet ? 310.0 : 275.0;
 
     return Center(
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // Ilustrasi HD dengan bentuk organik / lingkaran lembut menyatu ke latar putih
-            Stack(
-              alignment: Alignment.center,
-              children: [
-                Container(
-                  width: artSize + 24,
-                  height: artSize + 24,
-                  decoration: BoxDecoration(
-                    color: slide.blobColor,
-                    borderRadius: const BorderRadius.only(
-                      topLeft: Radius.circular(130),
-                      topRight: Radius.circular(96),
-                      bottomLeft: Radius.circular(96),
-                      bottomRight: Radius.circular(130),
-                    ),
-                  ),
-                ),
-                Container(
-                  width: artSize,
-                  height: artSize,
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: const BorderRadius.only(
-                      topLeft: Radius.circular(110),
-                      topRight: Radius.circular(72),
-                      bottomLeft: Radius.circular(72),
-                      bottomRight: Radius.circular(110),
-                    ),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Color(0x122563EB),
-                        blurRadius: 24,
-                        offset: Offset(0, 10),
-                      ),
-                    ],
-                  ),
-                  child: ClipRRect(
-                    borderRadius: const BorderRadius.only(
-                      topLeft: Radius.circular(96),
-                      topRight: Radius.circular(58),
-                      bottomLeft: Radius.circular(58),
-                      bottomRight: Radius.circular(96),
-                    ),
-                    child: Image.asset(
-                      slide.imageAsset,
-                      fit: BoxFit.contain,
-                    ),
-                  ),
-                ),
-              ],
+            SizedBox(
+              width: artSize,
+              height: artSize,
+              child: Image.asset(
+                slide.imageAsset,
+                fit: BoxFit.contain,
+              ),
             ),
-            const SizedBox(height: 28),
+            const SizedBox(height: 22),
             Text(
               slide.title,
               textAlign: TextAlign.center,

@@ -171,8 +171,70 @@ class _PesananMasukScreenState extends State<PesananMasukScreen> {
                 label: 'Alamat Kirim',
                 value: order.shippingAddress ?? '-',
               ),
-              if (order.notes != null && order.notes!.isNotEmpty)
-                _DetailRow(label: 'Catatan', value: order.notes!),
+              if (order.cleanNotes.isNotEmpty)
+                _DetailRow(label: 'Catatan', value: order.cleanNotes),
+              if (order.paymentProofUrl != null) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF0FDF4),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFBBF7D0)),
+                  ),
+                  child: Row(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Image.network(
+                          order.paymentProofUrl!,
+                          width: 48,
+                          height: 48,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => Container(
+                            width: 48,
+                            height: 48,
+                            color: const Color(0xFFDCFCE7),
+                            child: const Icon(
+                              Icons.receipt_long_outlined,
+                              color: Color(0xFF15803D),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Bukti Transfer Pembeli',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                                color: Color(0xFF166534),
+                              ),
+                            ),
+                            Text(
+                              'Periksa foto sebelum memproses pesanan.',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: Color(0xFF15803D),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () =>
+                            _openPaymentProofDialog(order.paymentProofUrl!),
+                        child: const Text('Lihat'),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 6),
+              ],
               if (order.trackingNumber != null &&
                   order.trackingNumber!.isNotEmpty)
                 _DetailRow(
@@ -242,6 +304,54 @@ class _PesananMasukScreenState extends State<PesananMasukScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  void _openPaymentProofDialog(String imageUrl) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Bukti Transfer Pembeli'),
+        content: SizedBox(
+          width: 340,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Image.network(
+              imageUrl,
+              fit: BoxFit.contain,
+              loadingBuilder: (context, child, progress) {
+                if (progress == null) return child;
+                return const SizedBox(
+                  height: 220,
+                  child: Center(child: CircularProgressIndicator()),
+                );
+              },
+              errorBuilder: (_, _, _) => const Padding(
+                padding: EdgeInsets.symmetric(vertical: 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.broken_image_outlined, size: 42, color: Colors.black38),
+                    SizedBox(height: 8),
+                    Text(
+                      'Gagal memuat gambar bukti transfer.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Colors.black54),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        actions: [
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: penjualPrimaryColor),
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Tutup'),
+          ),
+        ],
       ),
     );
   }
@@ -480,6 +590,43 @@ class _PesananMasukScreenState extends State<PesananMasukScreen> {
                           style: const TextStyle(
                             fontSize: 13,
                             color: penjualInkColor,
+                          ),
+                        ),
+                      ],
+                      if (order.paymentProofUrl != null) ...[
+                        const SizedBox(height: 8),
+                        InkWell(
+                          onTap: () =>
+                              _openPaymentProofDialog(order.paymentProofUrl!),
+                          borderRadius: BorderRadius.circular(8),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFDCFCE7),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.receipt_long_outlined,
+                                  size: 14,
+                                  color: Color(0xFF166534),
+                                ),
+                                SizedBox(width: 5),
+                                Text(
+                                  'Lihat Bukti Transfer',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: Color(0xFF166534),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ],

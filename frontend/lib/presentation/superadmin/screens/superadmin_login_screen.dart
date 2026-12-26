@@ -217,6 +217,14 @@ class _SuperAdminLoginScreenState extends State<SuperAdminLoginScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         const SizedBox(height: 4),
+                        Center(
+                          child: Image.asset(
+                            'assets/images/logo_nusaniaga.png',
+                            height: 60,
+                            fit: BoxFit.contain,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
                         const Text(
                           'Masuk Super Admin',
                           textAlign: TextAlign.center,

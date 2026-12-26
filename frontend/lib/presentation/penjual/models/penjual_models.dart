@@ -136,6 +136,26 @@ class SellerOrder {
   final DateTime? updatedAt;
   final List<SellerOrderItem> items;
 
+  String? get paymentProofUrl {
+    final raw = notes ?? '';
+    final match = RegExp(r'https?://\S+').firstMatch(raw);
+    return match?.group(0);
+  }
+
+  String get cleanNotes {
+    final raw = notes ?? '';
+    final cleaned = raw
+        .replaceAll(
+          RegExp(r'Bukti\s*transfer\s*:\s*https?://\S+', caseSensitive: false),
+          '',
+        )
+        .replaceAll(RegExp(r'https?://\S+'), '')
+        .replaceAll(RegExp(r'\s*\|\s*$'), '')
+        .replaceAll(RegExp(r'^\s*\|\s*'), '')
+        .trim();
+    return cleaned;
+  }
+
   factory SellerOrder.fromJson(Map<String, dynamic> json) {
     final idValue = json['id'];
     final buyerIdValue = json['buyer_id'];

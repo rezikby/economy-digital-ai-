@@ -79,11 +79,39 @@ class _CariProdukScreenState extends State<CariProdukScreen>
     if (widget.productsLoader != null) {
       return widget.productsLoader!();
     }
-    final rows = await Supabase.instance.client
+    final client = Supabase.instance.client;
+    final rows = await client
         .from('products')
         .select()
         .order('created_at', ascending: false);
-    return List<Map<String, dynamic>>.from(rows);
+    final items = List<Map<String, dynamic>>.from(rows);
+
+    try {
+      final bizRows = await client
+          .from('businesses')
+          .select('id, owner_id, name');
+      final byId = <String, String>{};
+      final byOwner = <String, String>{};
+      for (final b in bizRows) {
+        final name = (b['name'] ?? '').toString().trim();
+        if (name.isEmpty) continue;
+        final id = b['id']?.toString() ?? '';
+        final owner = b['owner_id']?.toString() ?? '';
+        if (id.isNotEmpty) byId[id] = name;
+        if (owner.isNotEmpty) byOwner[owner] = name;
+      }
+      for (final item in items) {
+        final bid = item['business_id']?.toString() ?? '';
+        final sid = item['seller_id']?.toString() ?? '';
+        final store = byId[bid] ?? byOwner[sid] ?? '';
+        if (store.isNotEmpty) {
+          item['_store_name'] = store;
+        }
+      }
+    } catch (_) {
+      // Tetap tampilkan produk meski nama toko gagal dimuat
+    }
+    return items;
   }
 
   void _refreshProducts() {
@@ -194,6 +222,7 @@ class _CariProdukScreenState extends State<CariProdukScreen>
       builder: (_) => _DirectOrderSheet(
         productId: productId,
         name: name,
+        storeName: (product['_store_name'] ?? '').toString().trim(),
         location: location,
         unit: unit,
         quality: quality,
@@ -410,7 +439,11 @@ class _CariProdukScreenState extends State<CariProdukScreen>
                               (p['image_url'] ?? p['photo_url'] ?? '')
                                   .toString()
                                   .trim();
+                          final storeName = (p['_store_name'] ?? '')
+                              .toString()
+                              .trim();
                           final subtitleParts = [
+                            if (storeName.isNotEmpty) 'Toko: $storeName',
                             'Lokasi: ${p['location'] ?? '-'}',
                             if (category.isNotEmpty) category,
                             'Stok: $stock $unitLabel',
@@ -554,6 +587,7 @@ class _DirectOrderSheet extends StatefulWidget {
   const _DirectOrderSheet({
     required this.productId,
     required this.name,
+    this.storeName = '',
     required this.location,
     required this.unit,
     required this.quality,
@@ -569,6 +603,7 @@ class _DirectOrderSheet extends StatefulWidget {
 
   final String productId;
   final String name;
+  final String storeName;
   final String location;
   final String unit;
   final String quality;
@@ -687,6 +722,27 @@ class _DirectOrderSheetState extends State<_DirectOrderSheet> {
                 fontWeight: FontWeight.bold,
               ),
             ),
+            if (widget.storeName.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.storefront_outlined,
+                    size: 15,
+                    color: Color(0xFF0F4C81),
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    widget.storeName,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF0F4C81),
+                    ),
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: 4),
             Text(
               'Rp ${widget.formatRupiah(widget.price)}/$unitLabel  •  Lokasi: ${widget.location}  •  Stok: ${widget.stock} $unitLabel',
