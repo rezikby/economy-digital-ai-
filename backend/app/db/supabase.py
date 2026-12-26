@@ -266,3 +266,92 @@ def supabase_service_count(
             {"message": "Supabase did not return an exact row count"},
         )
     return int(total)
+
+
+def supabase_storage_upload(
+    *,
+    bucket: str,
+    path: str,
+    content: bytes,
+    content_type: str,
+    upsert: bool = False,
+) -> Any:
+    if not settings.supabase_url or not settings.supabase_service_role_key:
+        raise RuntimeError(
+            "SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be configured"
+        )
+
+    clean_path = path.lstrip("/")
+    headers = {
+        "apikey": settings.supabase_service_role_key,
+        "Authorization": f"Bearer {settings.supabase_service_role_key}",
+        "Content-Type": content_type,
+        "x-upsert": "true" if upsert else "false",
+    }
+
+    try:
+        response = httpx.post(
+            f"{settings.supabase_url.rstrip('/')}/storage/v1/object/{bucket}/{clean_path}",
+            headers=headers,
+            content=content,
+            timeout=20.0,
+        )
+    except httpx.TimeoutException as exc:
+        raise SupabaseAPIError(504, "Supabase storage upload timed out") from exc
+    except httpx.RequestError as exc:
+        raise SupabaseAPIError(502, "Supabase storage is unavailable") from exc
+
+    if not response.is_success:
+        try:
+            error_payload = response.json()
+        except ValueError:
+            error_payload = {"message": "Supabase storage upload failed"}
+        raise SupabaseAPIError(response.status_code, error_payload)
+
+    return _json_response(response)
+
+
+def supabase_storage_create_signed_url(
+    *,
+    bucket: str,
+    path: str,
+    expires_in: int = 3600,
+) -> str | None:
+    if not settings.supabase_url or not settings.supabase_service_role_key:
+        return None
+
+    clean_path = path.lstrip("/")
+    try:
+        response = httpx.post(
+            f"{settings.supabase_url.rstrip('/')}/storage/v1/object/sign/{bucket}/{clean_path}",
+            headers={
+                "apikey": settings.supabase_service_role_key,
+                "Authorization": f"Bearer {settings.supabase_service_role_key}",
+                "Content-Type": "application/json",
+            },
+            json={"expiresIn": expires_in},
+            timeout=10.0,
+        )
+    except httpx.RequestError:
+        return None
+
+    if not response.is_success:
+        return None
+
+    try:
+        data = response.json()
+    except ValueError:
+        return None
+    if not isinstance(data, dict):
+        return None
+    signed = data.get("signedURL") or data.get("signedUrl")
+    if not isinstance(signed, str) or not signed:
+        return None
+    if signed.startswith("http://") or signed.startswith("https://"):
+        return signed
+    base = settings.supabase_url.rstrip("/")
+    if signed.startswith("/storage/v1"):
+        return f"{base}{signed}"
+    if signed.startswith("/"):
+        return f"{base}/storage/v1{signed}"
+    return f"{base}/storage/v1/{signed}"

@@ -4,10 +4,12 @@ class _DashboardTopBar extends StatelessWidget {
   const _DashboardTopBar({
     required this.email,
     required this.onProfileTap,
+    this.notificationBell,
   });
 
   final String email;
   final VoidCallback onProfileTap;
+  final Widget? notificationBell;
 
   @override
   Widget build(BuildContext context) {
@@ -29,6 +31,8 @@ class _DashboardTopBar extends StatelessWidget {
             ),
           ),
           const Spacer(),
+          ?notificationBell,
+          const SizedBox(width: 6),
           InkWell(
             borderRadius: BorderRadius.circular(24),
             onTap: onProfileTap,

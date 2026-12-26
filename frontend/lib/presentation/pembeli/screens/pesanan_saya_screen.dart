@@ -2,8 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../../data/models/complaint_models.dart';
+import '../../../data/repositories/complaint_repository.dart';
+import '../../shared/complaint_widgets.dart';
 import '../../shared/order_tracking_sheet.dart';
 import '../repositories/pembeli_repository.dart';
+import 'komplain_pembeli_screen.dart';
 
 class PesananSayaScreen extends StatefulWidget {
   const PesananSayaScreen({super.key, this.repository});
@@ -20,7 +24,9 @@ class _PesananSayaScreenState extends State<PesananSayaScreen> {
   static const _ink = Color(0xFF1E293B);
 
   late final PembeliRepository _repository;
+  late final ComplaintRepository _complaintRepository;
   List<BuyerOrder> _orders = const [];
+  Map<String, ComplaintItem> _complaintsByOrderId = const {};
   bool _isLoading = true;
   String? _error;
   String _selectedStatus = 'all';
@@ -30,6 +36,7 @@ class _PesananSayaScreenState extends State<PesananSayaScreen> {
   void initState() {
     super.initState();
     _repository = widget.repository ?? PembeliRepository();
+    _complaintRepository = ComplaintRepository();
     _loadOrders();
   }
 
@@ -40,9 +47,17 @@ class _PesananSayaScreenState extends State<PesananSayaScreen> {
     });
     try {
       final data = await _repository.fetchOrders(status: _selectedStatus);
+      Map<String, ComplaintItem> complaintMap = const {};
+      try {
+        final complaints = await _complaintRepository.fetchBuyerComplaints();
+        complaintMap = {for (final c in complaints) c.orderId: c};
+      } catch (_) {
+        // Biarkan daftar pesanan tetap tampil meski komplain gagal dimuat.
+      }
       if (!mounted) return;
       setState(() {
         _orders = data;
+        _complaintsByOrderId = complaintMap;
         _isLoading = false;
       });
     } catch (e) {
@@ -441,6 +456,20 @@ class _PesananSayaScreenState extends State<PesananSayaScreen> {
         foregroundColor: Colors.white,
         actions: [
           IconButton(
+            tooltip: 'Komplain Saya',
+            icon: const Icon(Icons.support_agent_outlined),
+            onPressed: () async {
+              await Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) =>
+                      KomplainPembeliScreen(repository: _complaintRepository),
+                ),
+              );
+              _loadOrders();
+            },
+          ),
+          IconButton(
             tooltip: 'Muat ulang',
             icon: const Icon(Icons.refresh),
             onPressed: _loadOrders,
@@ -790,7 +819,85 @@ class _PesananSayaScreenState extends State<PesananSayaScreen> {
               ),
             ),
           ],
+          if (order.status == 'processing' ||
+              order.status == 'shipped' ||
+              order.status == 'completed' ||
+              (order.status == 'pending' && order.isPaid)) ...[
+            const SizedBox(height: 8),
+            _buildComplaintButton(order, title),
+          ],
         ],
+      ),
+    );
+  }
+
+  Widget _buildComplaintButton(BuyerOrder order, String orderTitle) {
+    final existing = _complaintsByOrderId[order.id];
+    if (existing != null) {
+      return SizedBox(
+        width: double.infinity,
+        child: OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: const Color(0xFF7C3AED),
+          ),
+          onPressed: () async {
+            await Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => ComplaintThreadScreen(
+                  complaintId: existing.id,
+                  role: 'pembeli',
+                  repository: _complaintRepository,
+                  accentColor: _primary,
+                ),
+              ),
+            );
+            _loadOrders();
+          },
+          icon: const Icon(Icons.support_agent_outlined, size: 18),
+          label: Text(
+            'Lihat Komplain (${complaintStatusLabel(existing.status)})',
+          ),
+        ),
+      );
+    }
+
+    return SizedBox(
+      width: double.infinity,
+      child: OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: const Color(0xFFB45309),
+        ),
+        onPressed: () async {
+          final created = await showCreateComplaintDialog(
+            context,
+            orderId: order.id,
+            orderTitle: orderTitle,
+            repository: _complaintRepository,
+          );
+          if (created == null || !mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Komplain ${created.ticketNumber} berhasil diajukan.',
+              ),
+            ),
+          );
+          await Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => ComplaintThreadScreen(
+                complaintId: created.id,
+                role: 'pembeli',
+                repository: _complaintRepository,
+                accentColor: _primary,
+              ),
+            ),
+          );
+          _loadOrders();
+        },
+        icon: const Icon(Icons.report_problem_outlined, size: 18),
+        label: const Text('Ajukan Komplain'),
       ),
     );
   }

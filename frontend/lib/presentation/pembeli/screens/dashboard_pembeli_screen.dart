@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../shared/ai_chat_sheet.dart';
+import '../../shared/complaint_widgets.dart';
+import '../../shared/notification_bell_button.dart';
 import '../../shared/user_profile_view.dart';
 import 'ajukan_penjual_screen.dart';
 import 'cari_produk_screen.dart';
+import 'komplain_pembeli_screen.dart';
 import 'penawaran_masuk_screen.dart';
 import 'pesanan_saya_screen.dart';
 
@@ -92,6 +95,20 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
               foregroundColor: Colors.white,
               elevation: 0,
               actions: [
+                NotificationBellButton(
+                  onOpenComplaint: (complaintId) {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ComplaintThreadScreen(
+                          complaintId: complaintId,
+                          role: 'pembeli',
+                          accentColor: _primary,
+                        ),
+                      ),
+                    );
+                  },
+                ),
                 IconButton(
                   tooltip: 'Muat ulang',
                   icon: const Icon(Icons.refresh),
@@ -369,6 +386,17 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
                     title: 'Pesanan Saya',
                     subtitle: 'Bayar & lacak resi',
                     onTap: () => setState(() => _selectedTab = 2),
+                  ),
+                  _MenuCard(
+                    icon: Icons.support_agent_outlined,
+                    title: 'Komplain Saya',
+                    subtitle: 'Kelola & pantau tiket',
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const KomplainPembeliScreen(),
+                      ),
+                    ),
                   ),
                 ],
               ),

@@ -42,5 +42,15 @@
       "is_safe": true,
       "updated_by": "patih"
     }
+  ],
+  "101": [
+    {
+      "timestamp": "2026-12-26T09:15:30.184703+00:00",
+      "status_title": "Paket diserahkan ke kurir (JNE)",
+      "location": "Titik Penjemputan Kurir",
+      "note": "Resi: JNE123456. Barang dikemas rapi dan kondisi aman.",
+      "is_safe": true,
+      "updated_by": "Toko Maju"
+    }
   ]
 }

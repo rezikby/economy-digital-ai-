@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../shared/ai_chat_sheet.dart';
+import '../../shared/complaint_widgets.dart';
+import '../../shared/notification_bell_button.dart';
 import '../../shared/user_profile_view.dart';
 import '../penjual_routes.dart';
 import '../repositories/penjual_repository.dart';
 import '../widgets/penjual_state_widgets.dart';
 import 'kelola_produk_screen.dart';
+import 'komplain_toko_screen.dart';
 import 'penawaran_aktif_screen.dart';
 import 'pesanan_masuk_screen.dart';
 import 'statistik_toko_screen.dart';
@@ -314,62 +317,6 @@ class _DashboardPenjualScreenState extends State<DashboardPenjualScreen> {
     }
   }
 
-  void _openNotificationsSheet(List<_SellerAlertItem> alerts) {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (sheetContext) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Notifikasi Toko',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: _ink,
-              ),
-            ),
-            const SizedBox(height: 12),
-            if (alerts.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 16),
-                child: Text(
-                  'Tidak ada notifikasi baru saat ini.',
-                  style: TextStyle(color: penjualMutedColor),
-                ),
-              )
-            else
-              ...alerts.map(
-                (alert) => ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: CircleAvatar(
-                    backgroundColor: const Color(0xFFE8EDFD),
-                    child: Icon(alert.icon, color: _primary, size: 20),
-                  ),
-                  title: Text(
-                    alert.title,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: Text(alert.subtitle),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    _navigateTo(alert.routeName, alert.fallbackBuilder);
-                  },
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<_DashboardSnapshot>(
@@ -389,14 +336,63 @@ class _DashboardPenjualScreenState extends State<DashboardPenjualScreen> {
                   foregroundColor: Colors.white,
                   elevation: 0,
                   actions: [
-                    IconButton(
-                      tooltip: 'Notifikasi toko',
-                      onPressed: () => _openNotificationsSheet(alerts),
-                      icon: Badge(
-                        isLabelVisible: alerts.isNotEmpty,
-                        label: Text('${alerts.length}'),
-                        child: const Icon(Icons.notifications_outlined),
-                      ),
+                    NotificationBellButton(
+                      extraBadgeCount: alerts.length,
+                      onOpenComplaint: (complaintId) {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => ComplaintThreadScreen(
+                              complaintId: complaintId,
+                              role: 'penjual',
+                              accentColor: _primary,
+                            ),
+                          ),
+                        );
+                      },
+                      extraHeaderBuilder: (sheetContext) => alerts.isEmpty
+                          ? const SizedBox.shrink()
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Ringkasan Toko',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    color: _ink,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                ...alerts.map(
+                                  (alert) => ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    leading: CircleAvatar(
+                                      backgroundColor: const Color(0xFFE8EDFD),
+                                      child: Icon(
+                                        alert.icon,
+                                        color: _primary,
+                                        size: 20,
+                                      ),
+                                    ),
+                                    title: Text(
+                                      alert.title,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    subtitle: Text(alert.subtitle),
+                                    trailing: const Icon(Icons.chevron_right),
+                                    onTap: () {
+                                      Navigator.pop(sheetContext);
+                                      _navigateTo(
+                                        alert.routeName,
+                                        alert.fallbackBuilder,
+                                      );
+                                    },
+                                  ),
+                                ),
+                                const Divider(height: 20),
+                              ],
+                            ),
                     ),
                     IconButton(
                       tooltip: 'Muat ulang dashboard',
@@ -709,6 +705,15 @@ class _DashboardPenjualScreenState extends State<DashboardPenjualScreen> {
                 onTap: () => _navigateTo(
                   PenjualRoutes.statistik,
                   (_) => StatistikTokoScreen(repository: widget.repository),
+                ),
+              ),
+              _MenuCard(
+                icon: Icons.support_agent_outlined,
+                title: 'Komplain Toko',
+                subtitle: 'Mediasi & penyelesaian',
+                onTap: () => _navigateTo(
+                  PenjualRoutes.komplain,
+                  (_) => const KomplainTokoScreen(),
                 ),
               ),
             ],

@@ -68,6 +68,30 @@ class _AdminDashboardViewState extends State<_AdminDashboardView> {
               foregroundColor: _textPrimary,
               title: Text(_selectedSection),
               actions: [
+                NotificationBellButton(
+                  iconColor: _textPrimary,
+                  repository: NotificationRepository(
+                    backendApiUrl: widget.backendApiUrl,
+                    accessTokenProvider: () =>
+                        widget.authService.currentAccessToken,
+                  ),
+                  onOpenComplaint: (complaintId) {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => ComplaintThreadScreen(
+                          complaintId: complaintId,
+                          role: 'superadmin',
+                          accentColor: _navy,
+                          repository: ComplaintRepository(
+                            backendApiUrl: widget.backendApiUrl,
+                            accessTokenProvider: () =>
+                                widget.authService.currentAccessToken,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
                 IconButton(
                   tooltip: 'Profil Super Admin',
                   onPressed: () {
@@ -164,6 +188,30 @@ class _AdminDashboardViewState extends State<_AdminDashboardView> {
           _DashboardTopBar(
             email: widget.identity.email,
             onProfileTap: () => _selectSection('Profil'),
+            notificationBell: NotificationBellButton(
+              iconColor: _textPrimary,
+              repository: NotificationRepository(
+                backendApiUrl: widget.backendApiUrl,
+                accessTokenProvider: () =>
+                    widget.authService.currentAccessToken,
+              ),
+              onOpenComplaint: (complaintId) {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => ComplaintThreadScreen(
+                      complaintId: complaintId,
+                      role: 'superadmin',
+                      accentColor: _navy,
+                      repository: ComplaintRepository(
+                        backendApiUrl: widget.backendApiUrl,
+                        accessTokenProvider: () =>
+                            widget.authService.currentAccessToken,
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
           ),
         Expanded(
           child: _selectedSection == 'Dashboard'
@@ -230,7 +278,10 @@ class _AdminDashboardViewState extends State<_AdminDashboardView> {
       repository: widget.sellerApplicationsRepository,
     ),
     'Transaksi' => const SuperAdminTransactionsScreen(),
-    'Komplain' => const SuperAdminComplaintsScreen(),
+    'Komplain' => SuperAdminComplaintsScreen(
+      backendApiUrl: widget.backendApiUrl,
+      accessTokenProvider: () => widget.authService.currentAccessToken,
+    ),
     'Monitoring AI' => const SuperAdminAiMonitoringScreen(),
     'Persetujuan AI' => const SuperAdminAiApprovalsScreen(),
     'Kebijakan AI' => const SuperAdminAiPoliciesScreen(),
