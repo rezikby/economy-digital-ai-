@@ -511,17 +511,24 @@ class _DashboardPenjualScreenState extends State<DashboardPenjualScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Row(
+                  Row(
                     children: [
-                      Icon(Icons.storefront_rounded, color: _primary, size: 20),
-                      SizedBox(width: 8),
-                      Text(
-                        'Informasi Toko',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 15,
-                          color: _ink,
+                      const Icon(Icons.storefront_rounded, color: _primary, size: 20),
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Text(
+                          'Informasi Toko',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                            color: _ink,
+                          ),
                         ),
+                      ),
+                      TextButton.icon(
+                        onPressed: () => _openEditStoreDialog(business),
+                        icon: const Icon(Icons.edit_outlined, size: 16),
+                        label: const Text('Edit Toko'),
                       ),
                     ],
                   ),
@@ -597,6 +604,138 @@ class _DashboardPenjualScreenState extends State<DashboardPenjualScreen> {
       );
     }
     return _buildBody(snapshot);
+  }
+
+  Future<void> _openEditStoreDialog(Map<String, dynamic>? business) async {
+    final nameCtrl = TextEditingController(
+      text: (business?['name'] ?? '').toString(),
+    );
+    final categoryCtrl = TextEditingController(
+      text: (business?['category'] ?? '').toString(),
+    );
+    final addressCtrl = TextEditingController(
+      text: (business?['address'] ?? '').toString(),
+    );
+    bool isSaving = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Edit Informasi Toko'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Nama Toko / Usaha',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: categoryCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Kategori Usaha',
+                    hintText: 'Contoh: Pertanian, Perikanan, UMKM',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: addressCtrl,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'Alamat Toko',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: isSaving ? null : () => Navigator.pop(dialogContext),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: _primary),
+              onPressed: isSaving
+                  ? null
+                  : () async {
+                      if (nameCtrl.text.trim().length < 2) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Nama toko minimal 2 karakter.'),
+                          ),
+                        );
+                        return;
+                      }
+                      setDialogState(() => isSaving = true);
+                      try {
+                        final client = Supabase.instance.client;
+                        final user = client.auth.currentUser;
+                        if (user == null) {
+                          throw Exception('Sesi login tidak ditemukan.');
+                        }
+                        final bizId = business?['id']?.toString();
+                        final payload = {
+                          'name': nameCtrl.text.trim(),
+                          'category': categoryCtrl.text.trim(),
+                          'address': addressCtrl.text.trim(),
+                        };
+                        if (bizId != null && bizId.isNotEmpty) {
+                          await client
+                              .from('businesses')
+                              .update(payload)
+                              .eq('id', bizId);
+                        } else {
+                          await client
+                              .from('businesses')
+                              .update(payload)
+                              .eq('owner_id', user.id);
+                        }
+                        if (!mounted) return;
+                        if (dialogContext.mounted) {
+                          Navigator.pop(dialogContext);
+                        }
+                        showPenjualNotification(
+                          context,
+                          'Informasi toko berhasil diperbarui.',
+                          type: PenjualNotificationType.success,
+                        );
+                        _refreshDashboard();
+                      } catch (e) {
+                        if (!mounted) return;
+                        setDialogState(() => isSaving = false);
+                        showPenjualNotification(
+                          context,
+                          'Gagal menyimpan info toko: $e',
+                          type: PenjualNotificationType.error,
+                        );
+                      }
+                    },
+              child: isSaving
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text('Simpan'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    nameCtrl.dispose();
+    categoryCtrl.dispose();
+    addressCtrl.dispose();
   }
 
   Widget _buildBody(AsyncSnapshot<_DashboardSnapshot> snapshot) {

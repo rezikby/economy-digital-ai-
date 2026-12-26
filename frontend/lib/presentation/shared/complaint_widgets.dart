@@ -1135,6 +1135,21 @@ class _ComplaintThreadScreenState extends State<ComplaintThreadScreen> {
                       padding: const EdgeInsets.only(top: 4),
                       child: Text(c.decisionNote!),
                     ),
+                  if (widget.role == 'penjual' &&
+                      c.decisionResolutionType?.toUpperCase() == 'RESHIP') ...[
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFF2563EB),
+                        ),
+                        onPressed: _isSending ? null : () => _createReshipOrder(c),
+                        icon: const Icon(Icons.local_shipping_outlined, size: 18),
+                        label: const Text('Buat Pengiriman Ulang (Rp 0)'),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -1142,6 +1157,26 @@ class _ComplaintThreadScreenState extends State<ComplaintThreadScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _createReshipOrder(ComplaintItem c) async {
+    setState(() => _isSending = true);
+    try {
+      final res = await _repository.createReshipOrder(c.id);
+      if (!mounted) return;
+      final msg = (res['message'] ??
+              'Pesanan pengiriman ulang (Rp 0) berhasil dibuat! Buka Pesanan Masuk → tab Diproses untuk mengirim.')
+          .toString();
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+      await _loadDetail();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal membuat pengiriman ulang: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _isSending = false);
+    }
   }
 
   Widget _buildRoleActionsBar(ComplaintItem c) {

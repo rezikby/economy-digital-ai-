@@ -52,5 +52,39 @@
       "is_safe": true,
       "updated_by": "Toko Maju"
     }
+  ],
+  "ef2289c1-c77a-450b-950f-e2b897b71808": [
+    {
+      "timestamp": "2026-12-26T11:04:30.881318+00:00",
+      "status_title": "Pesanan pengganti (324e77f4) sedang dikemas",
+      "location": "Toko Penjual",
+      "note": "Penjual menyiapkan barang pengganti tanpa biaya tambahan (Rp 0).",
+      "is_safe": true,
+      "updated_by": "patih"
+    },
+    {
+      "timestamp": "2026-12-26T11:05:17.593371+00:00",
+      "status_title": "Paket diserahkan ke kurir (shope)",
+      "location": "Titik Penjemputan Kurir",
+      "note": "Resi: 3535. Barang dikemas rapi dan kondisi aman.",
+      "is_safe": true,
+      "updated_by": "patih"
+    },
+    {
+      "timestamp": "2026-12-26T11:05:40.922184+00:00",
+      "status_title": "Kurir menuju alamat pembeli",
+      "location": "Sekitar lokasi pembeli",
+      "note": "Kurir sedang mengantar paket ke alamat penerima. Kondisi aman.",
+      "is_safe": true,
+      "updated_by": "patih"
+    },
+    {
+      "timestamp": "2026-12-26T11:06:40.118927+00:00",
+      "status_title": "Pesanan diterima pembeli",
+      "location": "Alamat Pembeli",
+      "note": "Pembeli mengonfirmasi barang telah tiba dalam kondisi aman.",
+      "is_safe": true,
+      "updated_by": "rehan"
+    }
   ]
 }

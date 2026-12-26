@@ -9,6 +9,8 @@ class UserProfileView extends StatefulWidget {
     required this.email,
     required this.accountStatus,
     this.phone,
+    this.defaultAddress,
+    this.showDefaultAddress = false,
     this.userId,
     this.canEdit = true,
     this.accentColor = const Color(0xFF2563EB),
@@ -22,6 +24,8 @@ class UserProfileView extends StatefulWidget {
   final String email;
   final String accountStatus;
   final String? phone;
+  final String? defaultAddress;
+  final bool showDefaultAddress;
   final String? userId;
   final bool canEdit;
   final Color accentColor;
@@ -42,6 +46,7 @@ class _UserProfileViewState extends State<UserProfileView> {
 
   late final TextEditingController _nameCtrl;
   late final TextEditingController _phoneCtrl;
+  late final TextEditingController _addressCtrl;
   bool _isSaving = false;
 
   @override
@@ -49,6 +54,7 @@ class _UserProfileViewState extends State<UserProfileView> {
     super.initState();
     _nameCtrl = TextEditingController(text: widget.displayName);
     _phoneCtrl = TextEditingController(text: widget.phone ?? '');
+    _addressCtrl = TextEditingController(text: widget.defaultAddress ?? '');
   }
 
   @override
@@ -60,12 +66,16 @@ class _UserProfileViewState extends State<UserProfileView> {
     if (oldWidget.phone != widget.phone && !_isSaving) {
       _phoneCtrl.text = widget.phone ?? '';
     }
+    if (oldWidget.defaultAddress != widget.defaultAddress && !_isSaving) {
+      _addressCtrl.text = widget.defaultAddress ?? '';
+    }
   }
 
   @override
   void dispose() {
     _nameCtrl.dispose();
     _phoneCtrl.dispose();
+    _addressCtrl.dispose();
     super.dispose();
   }
 
@@ -98,6 +108,18 @@ class _UserProfileViewState extends State<UserProfileView> {
             'phone': newPhone.isEmpty ? null : newPhone,
           })
           .eq('id', user.id);
+
+      if (widget.showDefaultAddress) {
+        await Supabase.instance.client.auth.updateUser(
+          UserAttributes(
+            data: {
+              'full_name': newName,
+              'phone': newPhone,
+              'default_address': _addressCtrl.text.trim(),
+            },
+          ),
+        );
+      }
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -269,6 +291,31 @@ class _UserProfileViewState extends State<UserProfileView> {
                           ),
                         ),
                       ),
+                      if (widget.showDefaultAddress) ...[
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: _addressCtrl,
+                          maxLines: 2,
+                          decoration: InputDecoration(
+                            labelText: 'Alamat Pengiriman Default',
+                            hintText: 'Otomatis terisi saat pesan produk',
+                            prefixIcon: const Icon(
+                              Icons.location_on_outlined,
+                              size: 20,
+                            ),
+                            filled: true,
+                            fillColor: _softBg,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: const BorderSide(color: _border),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: const BorderSide(color: _border),
+                            ),
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 12),
                       _InfoRow(label: 'Email', value: widget.email),
                       _InfoRow(label: 'Peran', value: widget.roleLabel),

@@ -209,11 +209,17 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
         final isSeller = profile?['is_seller'] == true;
 
         if (_selectedTab == 3) {
+          final defaultAddress =
+              (_supabase.auth.currentUser?.userMetadata?['default_address'] ??
+                      '')
+                  .toString();
           return UserProfileView(
             roleLabel: isSeller ? 'Pembeli • Penjual' : 'Pembeli',
             displayName: fullName,
             email: email,
             phone: phone,
+            defaultAddress: defaultAddress,
+            showDefaultAddress: true,
             accountStatus: accountStatus,
             accentColor: _primary,
             onProfileUpdated: _refreshProfile,

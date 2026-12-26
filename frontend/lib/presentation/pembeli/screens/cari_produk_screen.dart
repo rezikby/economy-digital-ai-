@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../repositories/pembeli_repository.dart';
+import 'detail_produk_screen.dart';
 import 'pesanan_saya_screen.dart';
 
 class CariProdukScreen extends StatefulWidget {
@@ -451,7 +452,15 @@ class _CariProdukScreenState extends State<CariProdukScreen>
                           return Card(
                             margin: const EdgeInsets.only(bottom: 12),
                             child: ListTile(
-                              onTap: () => _openOrderSheet(p),
+                              onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => DetailProdukScreen(
+                                    product: p,
+                                    repository: _repository,
+                                  ),
+                                ),
+                              ),
                               leading: ClipRRect(
                                 borderRadius: BorderRadius.circular(8),
                                 child: imageUrl.isNotEmpty

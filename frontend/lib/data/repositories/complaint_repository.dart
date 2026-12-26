@@ -496,6 +496,19 @@ class ComplaintRepository {
     }
   }
 
+  Future<Map<String, dynamic>> createReshipOrder(String complaintId) async {
+    final uri = Uri.parse(
+      _backendApiUrl,
+    ).resolve('/api/v1/penjual/complaints/$complaintId/reship-order');
+    final response = await _send('POST', uri);
+    _throwForFailure(response, 'Gagal membuat pesanan pengiriman ulang');
+    final decoded = jsonDecode(response.body);
+    if (decoded is Map<String, dynamic>) {
+      return decoded;
+    }
+    return const {'ok': true};
+  }
+
   void _throwForFailure(http.Response response, String fallbackMessage) {
     if (response.statusCode == 401) {
       throw const ComplaintApiException(

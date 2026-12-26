@@ -83,7 +83,7 @@ python -m pip install -r requirements.txt
 python -m uvicorn app.main:app --reload
 
 .\venv\Scripts\Activate.ps1
-uvicorn app.main:app --reloadR
+uvicorn app.main:app --reload
 ```
 
 
@@ -99,3 +99,4 @@ cd frontend
 flutter pub get
 flutter run -d chrome --web-port 5173
 ```
+R
