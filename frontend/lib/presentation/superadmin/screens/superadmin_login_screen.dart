@@ -3,18 +3,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../auth/auth_service.dart';
 import '../../../auth/supabase_auth_service.dart';
+import '../controllers/superadmin_login_controller.dart';
+import '../views/superadmin_login_view.dart';
 import 'superadmin_dashboard_screen.dart';
-
-part '../components/login/superadmin_login_components.dart';
-
-const _navy = Color(0xFF003399);
-const _surface = Color(0xFFF2F6FF);
-const _border = Color(0xFFE5EAF3);
-const _textPrimary = Color(0xFF172033);
-const _textSecondary = Color(0xFF64748B);
-final _noHoverOverlay = WidgetStateProperty.resolveWith<Color?>(
-  (states) => states.contains(WidgetState.hovered) ? Colors.transparent : null,
-);
 
 class SuperAdminLoginScreen extends StatefulWidget {
   const SuperAdminLoginScreen({
@@ -36,18 +27,9 @@ class _SuperAdminLoginScreenState extends State<SuperAdminLoginScreen> {
     defaultValue: 'http://127.0.0.1:8000',
   );
 
-  final _formKey = GlobalKey<FormState>();
-  final _emailFieldKey = GlobalKey<FormFieldState<String>>();
-  final _emailController = TextEditingController();
-  final _passwordController = TextEditingController();
   late final AuthService _authService;
   late final String _backendApiUrl;
-  bool _isPasswordVisible = false;
-  bool _isSubmitting = false;
-  bool _hasAttemptedLogin = false;
-  String? _authError;
-  String? _recoveryMessage;
-  bool _recoverySucceeded = false;
+  late final SuperAdminLoginController _controller;
 
   @override
   void initState() {
@@ -59,45 +41,19 @@ class _SuperAdminLoginScreenState extends State<SuperAdminLoginScreen> {
           client: Supabase.instance.client,
           backendApiUrl: _backendApiUrl,
         );
+    _controller = SuperAdminLoginController(authService: _authService);
   }
 
   @override
   void dispose() {
-    _emailController.dispose();
-    _passwordController.dispose();
+    _controller.dispose();
     super.dispose();
   }
 
-  Future<void> _submit() async {
-    if (_isSubmitting) return;
-    if (!_hasAttemptedLogin) {
-      setState(() => _hasAttemptedLogin = true);
-    }
-    if (!_formKey.currentState!.validate()) return;
-
-    setState(() {
-      _isSubmitting = true;
-      _authError = null;
-      _recoveryMessage = null;
-    });
-
-    try {
-      final identity = await _authService.signIn(
-        email: _emailController.text.trim(),
-        password: _passwordController.text,
-        asAdmin: true,
-      );
-      if (!mounted) return;
-
-      if (!identity.isAdmin) {
-        await _authService.signOut();
-        if (!mounted) return;
-        setState(() {
-          _authError = 'Akun ini tidak memiliki akses Super Admin.';
-        });
-        return;
-      }
-
+  @override
+  Widget build(BuildContext context) => SuperAdminLoginView(
+    controller: _controller,
+    onLoginSuccess: (identity) {
       Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(
           builder: (_) => AdminDashboardPage(
@@ -107,6 +63,7 @@ class _SuperAdminLoginScreenState extends State<SuperAdminLoginScreen> {
           ),
         ),
       );
+<<<<<<< Updated upstream
     } on AuthServiceException catch (error) {
       if (mounted) setState(() => _authError = _safeAuthError(error));
     } finally {
@@ -425,4 +382,8 @@ class _SuperAdminLoginScreenState extends State<SuperAdminLoginScreen> {
       ),
     );
   }
+=======
+    },
+  );
+>>>>>>> Stashed changes
 }

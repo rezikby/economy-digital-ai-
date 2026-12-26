@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../auth/auth_service.dart';
 import '../../../data/repositories/complaint_repository.dart';
@@ -12,6 +14,8 @@ import '../../shared/user_profile_view.dart';
 import '../components/superadmin_ai_chat_popup.dart';
 import '../components/superadmin_module_placeholder.dart';
 import '../controllers/admin_dashboard_controller.dart';
+import '../admin_ui_theme.dart';
+import '../models/admin_search_index.dart';
 import '../repositories/admin_dashboard_repository.dart';
 import '../repositories/admin_users_repository.dart';
 import '../repositories/seller_applications_repository.dart';
@@ -22,20 +26,35 @@ import 'superadmin_audit_log_screen.dart';
 import 'superadmin_complaints_screen.dart';
 import 'superadmin_seller_applications_screen.dart';
 import 'superadmin_system_health_screen.dart';
-import 'superadmin_transactions_screen.dart';
 import 'superadmin_users_screen.dart';
 
 part '../components/dashboard/superadmin_dashboard_components.dart';
 part '../views/superadmin_dashboard_view.dart';
 
-const _navy = Color(0xFF003399);
-const _blue = Color(0xFF2563EB);
-const _background = Color(0xFFFFFFFF);
-const _surface = Color(0xFFF2F6FF);
-const _border = Color(0xFFE5EAF3);
-const _textPrimary = Color(0xFF172033);
-const _textSecondary = Color(0xFF64748B);
-const _dangerRed = Color(0xFFB42318);
+const _navy = SuperAdminUiTheme.sidebar;
+const _blue = SuperAdminUiTheme.chartBase;
+const _background = SuperAdminUiTheme.page;
+const _bgSurface = SuperAdminUiTheme.surface;
+const _accent = SuperAdminUiTheme.primary;
+const _border = SuperAdminUiTheme.border;
+const _textPrimary = SuperAdminUiTheme.textPrimary;
+const _textSecondary = SuperAdminUiTheme.textSecondary;
+const _sidebarText = Color(0xFFE5E7EB);
+const _sidebarMuted = Color(0xFF8B8FA3);
+const _dangerRed = SuperAdminUiTheme.danger;
+const _warning = SuperAdminUiTheme.warning;
+const _success = SuperAdminUiTheme.success;
+const _dangerBg = SuperAdminUiTheme.dangerSoft;
+const _dangerBorder = Color(0xFFF0C7C4);
+const _warningBg = Color(0xFFFFF8E1);
+const _warningBorder = Color(0xFFE8D7A5);
+const _chartSurface = Color(0xFFFFFFFF);
+const _chartGrid = Color(0xFFE8ECF2);
+const _chartUsers = SuperAdminUiTheme.chartTop;
+const _chartProducts = _blue;
+const _chartTransactions = _success;
+
+enum _DashboardTrendPreset { today, yesterday, sevenDays }
 
 class AdminDashboardPage extends StatefulWidget {
   const AdminDashboardPage({

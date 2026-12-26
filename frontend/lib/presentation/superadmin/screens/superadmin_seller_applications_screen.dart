@@ -2,19 +2,21 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import '../admin_ui_theme.dart';
 import '../controllers/seller_applications_controller.dart';
+import '../models/admin_search_index.dart';
 import '../repositories/seller_applications_repository.dart';
 
 part '../views/superadmin_seller_applications_view.dart';
 
-const _sellerApplicationsPrimary = Color(0xFF003399);
-const _sellerApplicationsPrimaryLight = Color(0xFFEFF4FF);
-const _sellerApplicationsText = Color(0xFF172033);
-const _sellerApplicationsSecondary = Color(0xFF64748B);
-const _sellerApplicationsSurface = Color(0xFFF2F6FF);
-const _sellerApplicationsBorder = Color(0xFFE5EAF3);
-const _sellerApplicationsDanger = Color(0xFFCE3434);
-const _sellerApplicationsDangerLight = Color(0xFFFEF3F2);
+const _sellerApplicationsPrimary = SuperAdminUiTheme.primary;
+const _sellerApplicationsPrimaryLight = SuperAdminUiTheme.primarySoft;
+const _sellerApplicationsText = SuperAdminUiTheme.textPrimary;
+const _sellerApplicationsSecondary = SuperAdminUiTheme.textSecondary;
+const _sellerApplicationsSurface = SuperAdminUiTheme.page;
+const _sellerApplicationsBorder = SuperAdminUiTheme.border;
+const _sellerApplicationsDanger = SuperAdminUiTheme.danger;
+const _sellerApplicationsDangerLight = SuperAdminUiTheme.dangerSoft;
 
 class SuperAdminSellerApplicationsScreen extends StatefulWidget {
   const SuperAdminSellerApplicationsScreen({

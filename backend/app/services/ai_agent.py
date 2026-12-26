@@ -1,4 +1,6 @@
 import json
+import logging
+import math
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -19,6 +21,12 @@ from app.db.supabase import (
     supabase_service_request,
 )
 from app.schemas.user_schema import UserInvite
+from app.services.ai_policy import (
+    custom_ai_instructions,
+    ensure_ai_policy_enabled,
+    format_policy_rules,
+    get_ai_policy_for_user,
+)
 from app.services.seller_bank import get_seller_bank_account
 
 
@@ -50,6 +58,7 @@ _BULK_ACCOUNT_ACTIONS = {
         "scope": "Semua akun Buyer/Seller, baik ACTIVE maupun SUSPENDED",
     },
 }
+_logger = logging.getLogger(__name__)
 
 
 def _safe_service_get(resource: str, params: dict[str, str]) -> list[dict[str, Any]]:
@@ -63,6 +72,61 @@ def _safe_service_get(resource: str, params: dict[str, str]) -> list[dict[str, A
 def _format_rupiah(amount: int | float) -> str:
     value = int(round(float(amount)))
     return f"Rp {value:,}".replace(",", ".")
+
+
+def _seller_offer_price_error(
+    *,
+    policy: dict[str, Any],
+    offer_price: int,
+    product: dict[str, Any] | None,
+) -> str | None:
+    max_discount = policy.get("max_discount_percent")
+    if max_discount is not None and product is None:
+        return (
+            "Pilih product_id milik toko Anda agar batas diskon kebijakan "
+            "dapat divalidasi."
+        )
+    if product is None:
+        return None
+
+    if max_discount is not None:
+        base_price = int(float(product.get("price") or 0))
+        if base_price <= 0:
+            return (
+                "Harga produk tidak tersedia untuk memvalidasi batas diskon "
+                "kebijakan AI."
+            )
+        minimum_policy_price = math.ceil(
+            base_price * (100 - float(max_discount)) / 100
+        )
+        if offer_price < minimum_policy_price:
+            return (
+                f"Harga penawaran melampaui batas diskon kebijakan "
+                f"{float(max_discount):g}%. Harga minimal yang diizinkan "
+                f"Rp{minimum_policy_price}."
+            )
+
+    min_price = product.get("min_price")
+    if min_price is not None and offer_price < int(float(min_price)):
+        return (
+            f"Harga penawaran Rp{offer_price} di bawah harga minimum produk "
+            f"(Rp{int(float(min_price))})."
+        )
+    return None
+
+
+def _seller_offer_region_error(
+    *,
+    policy: dict[str, Any],
+    location: str,
+) -> str | None:
+    allowed_regions = policy.get("sales_regions") or []
+    normalized_location = location.strip().casefold()
+    if allowed_regions and not any(
+        region.casefold() in normalized_location for region in allowed_regions
+    ):
+        return "Lokasi permintaan tidak termasuk wilayah yang diizinkan oleh kebijakan AI."
+    return None
 
 
 def _record_ai_audit(
@@ -79,9 +143,11 @@ def _record_ai_audit(
         details["approval_status"] = approval_status
     payload: dict[str, Any] = {
         "actor_id": user_id,
-        "actor_role": role.value,
+        "actor_type": role.value,
         "action": tool_name,
+        "entity_type": "AI_ACTION",
         "details": details,
+        "result": summary,
     }
     if requires_approval:
         payload["requires_approval"] = True
@@ -91,9 +157,44 @@ def _record_ai_audit(
             "rest/v1/ai_audit_logs",
             payload=payload,
         )
-    except SupabaseAPIError:
-        # Fallback jika kolom requires_approval tidak ada di skema tabel
-        if requires_approval:
+    except SupabaseAPIError as exc:
+        if exc.code in {"PGRST204", "42703"} and "actor_type" in str(exc):
+            legacy_payload = {
+                key: value
+                for key, value in payload.items()
+                if key not in {"actor_type", "entity_type", "result"}
+            }
+            legacy_payload["actor_role"] = role.value
+            try:
+                supabase_service_request(
+                    "POST",
+                    "rest/v1/ai_audit_logs",
+                    payload=legacy_payload,
+                )
+                return
+            except SupabaseAPIError as legacy_exc:
+                if (
+                    requires_approval
+                    and legacy_exc.code in {"PGRST204", "42703"}
+                    and "requires_approval" in str(legacy_exc)
+                ):
+                    legacy_payload.pop("requires_approval", None)
+                    try:
+                        supabase_service_request(
+                            "POST",
+                            "rest/v1/ai_audit_logs",
+                            payload=legacy_payload,
+                        )
+                        return
+                    except SupabaseAPIError as retry_exc:
+                        legacy_exc = retry_exc
+                _logger.warning("Gagal mencatat audit AI: %s", legacy_exc)
+                return
+        if (
+            requires_approval
+            and exc.code in {"PGRST204", "42703"}
+            and "requires_approval" in str(exc)
+        ):
             payload.pop("requires_approval", None)
             try:
                 supabase_service_request(
@@ -101,8 +202,10 @@ def _record_ai_audit(
                     "rest/v1/ai_audit_logs",
                     payload=payload,
                 )
-            except SupabaseAPIError:
-                pass
+                return
+            except SupabaseAPIError as retry_exc:
+                exc = retry_exc
+        _logger.warning("Gagal mencatat audit AI: %s", exc)
 
 
 def _load_pending_actions() -> dict[str, dict[str, Any]]:
@@ -1403,7 +1506,10 @@ def _execute_staged_action(record: dict[str, Any]) -> tuple[dict[str, Any], str]
         pesan = str(payload.get("pesan") or "").strip()
         resolved_product_id = payload.get("product_id") or None
 
-        expires_at = (datetime.now(timezone.utc) + timedelta(minutes=5)).isoformat()
+        offer_timeout_seconds = int(payload.get("offer_timeout_seconds") or 300)
+        expires_at = (
+            datetime.now(timezone.utc) + timedelta(seconds=offer_timeout_seconds)
+        ).isoformat()
         created = supabase_service_request(
             "POST",
             "rest/v1/seller_offers",
@@ -1431,13 +1537,13 @@ def _execute_staged_action(record: dict[str, Any]) -> tuple[dict[str, Any], str]
         )
         msg = (
             f"Penawaran sebesar {_format_rupiah(harga_satuan)} x {jumlah} berhasil dikirim ke pembeli "
-            "(berlaku 5 menit)."
+            f"(berlaku {offer_timeout_seconds} detik)."
         )
         return {
             "ok": True,
             "offer_id": offer_id,
             "status": "PENDING",
-            "expires_in_minutes": 5,
+            "expires_in_seconds": offer_timeout_seconds,
         }, msg
 
     if tool_name == "kirim_penawaran_langsung_ke_pembeli":
@@ -1704,6 +1810,8 @@ def run_ai_chat(
     user_email: str,
     role: UserRole,
 ) -> dict[str, Any]:
+    policy = get_ai_policy_for_user(user_id=user_id, role=role)
+    ensure_ai_policy_enabled(policy, role)
     if not settings.gemini_api_key.strip():
         raise RuntimeError(
             "GEMINI_API_KEY belum dikonfigurasi di backend/.env."
@@ -2163,26 +2271,37 @@ def run_ai_chat(
         pesan: str = "",
         product_id: str = "",
     ) -> dict[str, Any]:
-        """Menyiapkan draft penawaran harga (timer 5 menit) ke permintaan pembeli. Memvalidasi harga minimum dan memerlukan persetujuan penjual (Human-in-the-Loop) sebelum dikirim."""
+        """Menyiapkan draft penawaran harga sesuai batas waktu kebijakan ke permintaan pembeli. Memvalidasi kebijakan penjualan dan harga minimum, serta memerlukan persetujuan penjual sebelum dikirim."""
         tools_used.append("kirim_penawaran_ke_pembeli")
         if harga_satuan <= 0 or jumlah < 1:
             return {"ok": False, "error": "Harga satuan harus > 0 dan jumlah minimal 1."}
 
         reqs = _safe_service_get(
             "rest/v1/buyer_requests",
-            {"select": "id,product_name,status", "id": f"eq.{request_id.strip()}", "limit": "1"},
+            {
+                "select": "id,product_name,status,location",
+                "id": f"eq.{request_id.strip()}",
+                "limit": "1",
+            },
         )
         if not reqs:
             return {"ok": False, "error": "Permintaan pembeli tidak ditemukan."}
         if str(reqs[0].get("status") or "").upper() not in {"OPEN", "MATCHED", "NEGOTIATING"}:
             return {"ok": False, "error": "Permintaan pembeli sudah ditutup."}
+        region_error = _seller_offer_region_error(
+            policy=policy,
+            location=str(reqs[0].get("location") or ""),
+        )
+        if region_error:
+            return {"ok": False, "error": region_error}
 
         resolved_product_id: str | None = None
+        product: dict[str, Any] | None = None
         if product_id.strip():
             prods = _safe_service_get(
                 "rest/v1/products",
                 {
-                    "select": "id,name,min_price,stock,seller_id",
+                    "select": "id,name,min_price,price,stock,seller_id,business_id",
                     "id": f"eq.{product_id.strip()}",
                     "seller_id": f"eq.{user_id}",
                     "limit": "1",
@@ -2190,22 +2309,25 @@ def run_ai_chat(
             )
             if not prods:
                 return {"ok": False, "error": "Produk bukan milik toko Anda."}
-            min_price = prods[0].get("min_price")
-            if min_price is not None and harga_satuan < int(float(min_price)):
-                return {
-                    "ok": False,
-                    "error": f"Harga penawaran Rp{harga_satuan} di bawah harga minimum produk (Rp{int(float(min_price))}).",
-                }
-            resolved_product_id = str(prods[0]["id"])
+            product = prods[0]
+            resolved_product_id = str(product["id"])
+        price_error = _seller_offer_price_error(
+            policy=policy,
+            offer_price=harga_satuan,
+            product=product,
+        )
+        if price_error:
+            return {"ok": False, "error": price_error}
 
         req_name = str(reqs[0].get("product_name") or "Permintaan Pembeli")
+        offer_timeout_seconds = int(policy.get("offer_timeout_seconds") or 300)
         total_offer = harga_satuan * jumlah
         details = [
             {"label": "Permintaan", "value": req_name},
             {"label": "Harga Satuan", "value": _format_rupiah(harga_satuan)},
             {"label": "Jumlah", "value": str(jumlah)},
             {"label": "Total Penawaran", "value": _format_rupiah(total_offer)},
-            {"label": "Masa Berlaku", "value": "5 menit"},
+            {"label": "Masa Berlaku", "value": f"{offer_timeout_seconds} detik"},
         ]
         if pesan.strip():
             details.append({"label": "Pesan", "value": pesan.strip()})
@@ -2225,6 +2347,7 @@ def run_ai_chat(
                 "jumlah": jumlah,
                 "pesan": pesan.strip(),
                 "product_id": resolved_product_id,
+                "offer_timeout_seconds": offer_timeout_seconds,
             },
         )
         pending_actions.append(staged)
@@ -2701,6 +2824,7 @@ def run_ai_chat(
         ]
         role_label = "Penjual"
         role_hint = (
+<<<<<<< Updated upstream
             "Kamu adalah AI Business Agent untuk Penjual. Kamu bisa mengecek & menyiapkan perubahan stok maupun "
             "harga jual/harga minimum produk toko, melihat pesanan masuk, mencari calon pembeli potensial "
             "(gunakan cari_calon_pembeli agar selain permintaan pembeli terbuka, kamu juga bisa menampilkan "
@@ -2708,6 +2832,12 @@ def run_ai_chat(
             "menyiapkan penawaran untuk permintaan terbuka (kirim_penawaran_ke_pembeli), MAUPUN langsung mengirimkan "
             "penawaran produk ke pembeli tertentu (kirim_penawaran_langsung_ke_pembeli) yang akan masuk ke menu "
             "Penawaran Masuk pembeli (timer 5 menit) selama harga tidak di bawah batas harga minimum penjual."
+=======
+            "Kamu adalah AI Business Agent untuk Penjual. Kamu bisa mengecek & menyiapkan perubahan stok produk toko, "
+            "melihat pesanan masuk, melihat permintaan pembeli terbuka, serta menyiapkan penawaran "
+            f"dengan masa berlaku {policy['offer_timeout_seconds']} detik, "
+            "selama sesuai batas diskon kebijakan dan harga minimum penjual."
+>>>>>>> Stashed changes
         )
     else:
         tools = [
@@ -2725,10 +2855,24 @@ def run_ai_chat(
             "alamat pengiriman, dan nomor HP pembeli (tanyakan dulu jika ada yang belum disebutkan)."
         )
 
+    policy_instructions = custom_ai_instructions(policy)
+    policy_rules = format_policy_rules(policy)
     system_instruction = (
         f"Kamu adalah AI Assistant resmi untuk platform Nusaniaga (Economy Digital lokal Indonesia). "
         f"Pengguna saat ini adalah {user_name or user_email} dengan role {role_label}. "
         f"{role_hint} "
+    )
+    if policy_instructions:
+        system_instruction += (
+            "\nInstruksi khusus dari Super Admin:\n"
+            f"{policy_instructions}\n"
+        )
+    if policy_rules:
+        system_instruction += (
+            "\nKebijakan tambahan yang harus diikuti:\n"
+            f"{policy_rules}\n"
+        )
+    system_instruction += (
         "Selalu gunakan tools yang tersedia untuk mengambil data nyata dari database sebelum menjawab "
         "pertanyaan tentang produk, stok, pesanan, atau statistik. "
         "Untuk pengelolaan akun, gunakan hanya tools yang tersedia. Jangan pernah menyatakan perubahan "

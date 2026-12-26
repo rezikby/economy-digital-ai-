@@ -1,10 +1,13 @@
-from datetime import datetime, timezone
-from typing import Literal
+from datetime import date, datetime, timezone
+from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
+from app.core.config import settings
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.core.supabase_auth import (
     SupabaseAuthError,
@@ -22,6 +25,26 @@ from app.schemas.admin_schema import (
     AdminUserUpdate,
     AdminUsersBulkDelete,
 )
+from app.services.ai_policy import (
+    create_ai_policy,
+    delete_ai_policy,
+    list_ai_policies,
+    list_policy_businesses,
+    set_ai_policy_active,
+    update_ai_policy,
+)
+from app.services.ai_approval import (
+    decide_ai_approval,
+    list_ai_approvals,
+)
+from app.services.ai_monitoring import get_ai_monitoring_snapshot
+from app.services.admin_complaints import (
+    ComplaintStatus,
+    get_admin_complaint_attachment_url,
+    get_admin_complaint,
+    handle_admin_complaint,
+    list_admin_complaints,
+)
 from app.services.admin_user_exports import (
     build_users_csv,
     build_users_docx,
@@ -32,6 +55,126 @@ from app.services.admin_user_exports import (
 router = APIRouter(prefix="/admin", tags=["superadmin"])
 bearer_scheme = HTTPBearer()
 _USER_DETAIL_PAGE_SIZE = 10
+
+
+class AdminAiPolicyUpsert(BaseModel):
+    scope: Literal["GLOBAL", "BUSINESS"]
+    business_id: UUID | None = None
+    agent_id: UUID | None = None
+    name: str = Field(min_length=1, max_length=120)
+    ai_enabled: bool = True
+    max_discount_percent: float | None = Field(default=None, ge=0, le=100)
+    sales_regions: list[str] = Field(default_factory=list, max_length=100)
+    offer_timeout_seconds: int = Field(default=300, gt=0, le=2_592_000)
+    auto_approve_transactions: bool = False
+    rules: dict[str, Any] = Field(default_factory=dict)
+    is_active: bool = True
+
+    @field_validator("name")
+    @classmethod
+    def normalize_name(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("Nama kebijakan wajib diisi.")
+        return normalized
+
+    @field_validator("sales_regions")
+    @classmethod
+    def normalize_sales_regions(cls, value: list[str]) -> list[str]:
+        regions = [region.strip() for region in value if region.strip()]
+        if any(len(region) > 100 for region in regions):
+            raise ValueError("Nama wilayah maksimal 100 karakter.")
+        return list(dict.fromkeys(regions))
+
+    @field_validator("auto_approve_transactions")
+    @classmethod
+    def require_manual_approval(cls, value: bool) -> bool:
+        if value:
+            raise ValueError("Transaksi harus tetap memerlukan konfirmasi manual.")
+        return value
+
+    @field_validator("rules")
+    @classmethod
+    def validate_policy_rules(cls, value: dict[str, Any]) -> dict[str, Any]:
+        for role_field in ("buyer_enabled", "seller_enabled", "superadmin_enabled"):
+            if role_field in value and type(value[role_field]) is not bool:
+                raise ValueError(f"{role_field} harus bernilai boolean.")
+        instructions = value.get("custom_instructions")
+        if instructions is not None and (
+            not isinstance(instructions, str) or len(instructions) > 3000
+        ):
+            raise ValueError("Instruksi khusus AI maksimal 3000 karakter.")
+        return value
+
+    @model_validator(mode="after")
+    def validate_scope(self):
+        if self.scope == "GLOBAL" and self.business_id is not None:
+            raise ValueError("Kebijakan GLOBAL tidak boleh memiliki business_id.")
+        if self.scope == "BUSINESS" and self.business_id is None:
+            raise ValueError("Kebijakan BUSINESS wajib memiliki business_id.")
+        return self
+
+
+class AdminAiPolicyActiveUpdate(BaseModel):
+    is_active: bool
+
+
+class AdminAiApprovalDecision(BaseModel):
+    decision: Literal["approve", "reject"]
+    decision_note: str | None = Field(default=None, max_length=1000)
+
+    @field_validator("decision_note")
+    @classmethod
+    def normalize_decision_note(cls, value: str | None) -> str | None:
+        normalized = value.strip() if value is not None else None
+        return normalized or None
+
+
+class AdminComplaintMessage(BaseModel):
+    body: str = Field(min_length=1, max_length=5000)
+    is_internal: bool = False
+
+    @field_validator("body")
+    @classmethod
+    def normalize_body(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("Isi pesan wajib diisi.")
+        return normalized
+
+
+class AdminComplaintStatusUpdate(BaseModel):
+    status: Literal["UNDER_REVIEW", "WAITING_BUYER", "WAITING_SELLER"]
+    note: str | None = Field(default=None, max_length=1000)
+
+    @field_validator("note")
+    @classmethod
+    def normalize_note(cls, value: str | None) -> str | None:
+        normalized = value.strip() if value is not None else None
+        return normalized or None
+
+
+class AdminComplaintDecision(BaseModel):
+    resolution_type: Literal["REFUND", "RESHIP", "VOUCHER", "CANCEL", "REJECT"]
+    note: str = Field(min_length=1, max_length=3000)
+
+    @field_validator("note")
+    @classmethod
+    def normalize_note(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("Alasan keputusan wajib diisi.")
+        return normalized
+
+
+class AdminComplaintClose(BaseModel):
+    note: str | None = Field(default=None, max_length=1000)
+
+    @field_validator("note")
+    @classmethod
+    def normalize_note(cls, value: str | None) -> str | None:
+        normalized = value.strip() if value is not None else None
+        return normalized or None
 
 
 def _verified_admin(
@@ -45,6 +188,349 @@ def _verified_admin(
             detail=exc.detail,
         ) from exc
     return {**identity, "access_token": credentials.credentials}
+
+
+@router.get("/ai-monitoring")
+def read_ai_monitoring(
+    current_admin: dict[str, str] = Depends(_verified_admin),
+) -> dict[str, Any]:
+    _ = current_admin
+    try:
+        return get_ai_monitoring_snapshot()
+    except SupabaseAPIError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Gagal memuat monitoring AI dari Supabase: {exc}",
+        ) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.get("/ai-approvals")
+def read_ai_approvals(
+    approval_status: Literal[
+        "ALL", "PENDING", "APPROVED", "REJECTED", "EXPIRED"
+    ] = Query(default="PENDING", alias="status"),
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    current_admin: dict[str, str] = Depends(_verified_admin),
+) -> dict[str, Any]:
+    _ = current_admin
+    try:
+        return list_ai_approvals(
+            status=approval_status,
+            current_admin_id=current_admin["user_id"],
+            limit=limit,
+            offset=offset,
+        )
+    except SupabaseAPIError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Gagal memuat daftar persetujuan AI: {exc}",
+        ) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.post("/ai-approvals/{approval_id}/decision")
+def decide_admin_ai_approval(
+    approval_id: UUID,
+    payload: AdminAiApprovalDecision,
+    current_admin: dict[str, str] = Depends(_verified_admin),
+) -> dict[str, Any]:
+    try:
+        return decide_ai_approval(
+            approval_id=str(approval_id),
+            decision=payload.decision,
+            decided_by=current_admin["user_id"],
+            decision_note=payload.decision_note,
+        )
+    except SupabaseAPIError as exc:
+        if exc.code == "P0002":
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        if exc.code == "42501":
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        if exc.code == "P0001":
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=503,
+            detail=f"Gagal menyimpan keputusan persetujuan AI: {exc}",
+        ) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.get("/complaints")
+def read_admin_complaints(
+    complaint_status: ComplaintStatus = Query(default="OPEN", alias="status"),
+    search: str | None = Query(default=None, max_length=100),
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    current_admin: dict[str, str] = Depends(_verified_admin),
+) -> dict[str, Any]:
+    _ = current_admin
+    try:
+        return list_admin_complaints(
+            status=complaint_status,
+            search=search,
+            limit=limit,
+            offset=offset,
+        )
+    except SupabaseAPIError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Gagal memuat daftar komplain: {exc}",
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.get("/complaints/{complaint_id}")
+def read_admin_complaint(
+    complaint_id: UUID,
+    current_admin: dict[str, str] = Depends(_verified_admin),
+) -> dict[str, Any]:
+    _ = current_admin
+    try:
+        return get_admin_complaint(complaint_id=str(complaint_id))
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except SupabaseAPIError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Gagal memuat detail komplain: {exc}",
+        ) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.get("/complaints/{complaint_id}/attachments/{attachment_id}/signed-url")
+def read_admin_complaint_attachment_url(
+    complaint_id: UUID,
+    attachment_id: UUID,
+    current_admin: dict[str, str] = Depends(_verified_admin),
+) -> dict[str, str]:
+    _ = current_admin
+    try:
+        return {
+            "url": get_admin_complaint_attachment_url(
+                complaint_id=complaint_id,
+                attachment_id=attachment_id,
+            )
+        }
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except SupabaseAPIError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Gagal membuat tautan bukti komplain: {exc}",
+        ) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.post("/complaints/{complaint_id}/review")
+def start_admin_complaint_review(
+    complaint_id: UUID,
+    current_admin: dict[str, str] = Depends(_verified_admin),
+) -> dict[str, Any]:
+    return _handle_admin_complaint_action(
+        complaint_id=complaint_id,
+        actor_id=current_admin["user_id"],
+        action="SET_STATUS",
+        target_status="UNDER_REVIEW",
+    )
+
+
+@router.patch("/complaints/{complaint_id}/status")
+def update_admin_complaint_status(
+    complaint_id: UUID,
+    payload: AdminComplaintStatusUpdate,
+    current_admin: dict[str, str] = Depends(_verified_admin),
+) -> dict[str, Any]:
+    return _handle_admin_complaint_action(
+        complaint_id=complaint_id,
+        actor_id=current_admin["user_id"],
+        action="SET_STATUS",
+        body=payload.note,
+        target_status=payload.status,
+    )
+
+
+@router.post("/complaints/{complaint_id}/messages")
+def add_admin_complaint_message(
+    complaint_id: UUID,
+    payload: AdminComplaintMessage,
+    current_admin: dict[str, str] = Depends(_verified_admin),
+) -> dict[str, Any]:
+    return _handle_admin_complaint_action(
+        complaint_id=complaint_id,
+        actor_id=current_admin["user_id"],
+        action="INTERNAL_NOTE" if payload.is_internal else "PUBLIC_REPLY",
+        body=payload.body,
+    )
+
+
+@router.post("/complaints/{complaint_id}/decision")
+def decide_admin_complaint(
+    complaint_id: UUID,
+    payload: AdminComplaintDecision,
+    current_admin: dict[str, str] = Depends(_verified_admin),
+) -> dict[str, Any]:
+    return _handle_admin_complaint_action(
+        complaint_id=complaint_id,
+        actor_id=current_admin["user_id"],
+        action="DECIDE",
+        body=payload.note,
+        resolution_type=payload.resolution_type,
+    )
+
+
+@router.post("/complaints/{complaint_id}/close")
+def close_admin_complaint(
+    complaint_id: UUID,
+    payload: AdminComplaintClose,
+    current_admin: dict[str, str] = Depends(_verified_admin),
+) -> dict[str, Any]:
+    return _handle_admin_complaint_action(
+        complaint_id=complaint_id,
+        actor_id=current_admin["user_id"],
+        action="CLOSE",
+        body=payload.note,
+    )
+
+
+def _handle_admin_complaint_action(
+    *,
+    complaint_id: UUID,
+    actor_id: str,
+    action: Literal[
+        "START_REVIEW",
+        "SET_STATUS",
+        "PUBLIC_REPLY",
+        "INTERNAL_NOTE",
+        "DECIDE",
+        "CLOSE",
+    ],
+    body: str | None = None,
+    resolution_type: str | None = None,
+    target_status: str | None = None,
+) -> dict[str, Any]:
+    try:
+        return handle_admin_complaint(
+            complaint_id=complaint_id,
+            actor_id=UUID(actor_id),
+            action=action,
+            body=body,
+            resolution_type=resolution_type,
+            target_status=target_status,
+        )
+    except SupabaseAPIError as exc:
+        if exc.code == "P0002":
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        if exc.code == "42501":
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        if exc.code == "P0001":
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if exc.code == "22023":
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=503,
+            detail=f"Gagal menyimpan perubahan komplain: {exc}",
+        ) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.get("/ai-policies")
+def read_ai_policies(
+    current_admin: dict[str, str] = Depends(_verified_admin),
+) -> list[dict[str, Any]]:
+    _ = current_admin
+    try:
+        return list_ai_policies()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.get("/ai-policies/businesses")
+def read_ai_policy_businesses(
+    current_admin: dict[str, str] = Depends(_verified_admin),
+) -> list[dict[str, Any]]:
+    _ = current_admin
+    try:
+        return list_policy_businesses()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.post("/ai-policies", status_code=status.HTTP_201_CREATED)
+def add_ai_policy(
+    payload: AdminAiPolicyUpsert,
+    current_admin: dict[str, str] = Depends(_verified_admin),
+) -> dict[str, Any]:
+    try:
+        return create_ai_policy(
+            policy=payload.model_dump(mode="json"),
+            admin_id=current_admin["user_id"],
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.put("/ai-policies/{policy_id}")
+def edit_ai_policy(
+    policy_id: UUID,
+    payload: AdminAiPolicyUpsert,
+    current_admin: dict[str, str] = Depends(_verified_admin),
+) -> dict[str, Any]:
+    _ = current_admin
+    try:
+        return update_ai_policy(
+            policy_id=str(policy_id),
+            policy=payload.model_dump(mode="json"),
+        )
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.patch("/ai-policies/{policy_id}/active")
+def change_ai_policy_active(
+    policy_id: UUID,
+    payload: AdminAiPolicyActiveUpdate,
+    current_admin: dict[str, str] = Depends(_verified_admin),
+) -> dict[str, Any]:
+    _ = current_admin
+    try:
+        return set_ai_policy_active(
+            policy_id=str(policy_id),
+            is_active=payload.is_active,
+        )
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.delete("/ai-policies/{policy_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_ai_policy(
+    policy_id: UUID,
+    current_admin: dict[str, str] = Depends(_verified_admin),
+) -> Response:
+    _ = current_admin
+    try:
+        delete_ai_policy(policy_id=str(policy_id))
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 def _service_request(method: str, resource: str, **kwargs: object):
@@ -191,7 +677,7 @@ def dashboard_summary(
     current_admin: dict[str, str] = Depends(_verified_admin),
 ) -> dict[str, object]:
     _ = current_admin
-    metric_names = (
+    base_metric_names = (
         "users_total",
         "buyers_total",
         "sellers_total",
@@ -208,31 +694,86 @@ def dashboard_summary(
         payload={},
     )
     if not isinstance(summary, dict) or any(
-        type(summary.get(name)) is not int for name in metric_names
+        type(summary.get(name)) is not int for name in base_metric_names
     ):
         raise HTTPException(
             status_code=502,
             detail="Supabase mengembalikan format ringkasan dashboard yang tidak valid.",
         )
-    metrics = {name: summary[name] for name in metric_names}
+    metrics = {name: summary[name] for name in base_metric_names}
+    unavailable: list[str] = []
+    stock_metric_names = ("products_in_stock", "products_out_of_stock")
+    stock_metrics_present = [name in summary for name in stock_metric_names]
+    if all(stock_metrics_present):
+        if any(
+            type(summary[name]) is not int or summary[name] < 0
+            for name in stock_metric_names
+        ):
+            raise HTTPException(
+                status_code=502,
+                detail="Supabase mengembalikan format metrik stok yang tidak valid.",
+            )
+        metrics.update({name: summary[name] for name in stock_metric_names})
+    elif any(stock_metrics_present):
+        raise HTTPException(
+            status_code=502,
+            detail="Supabase mengembalikan metrik stok yang tidak lengkap.",
+        )
+    else:
+        unavailable.append("dashboard_metrics_migration")
+
+    if "trend" not in summary:
+        trend: list[dict[str, object]] = []
+        if "dashboard_metrics_migration" not in unavailable:
+            unavailable.append("dashboard_metrics_migration")
+    else:
+        raw_trend = summary["trend"]
+        if not isinstance(raw_trend, list) or len(raw_trend) != 7:
+            raise HTTPException(
+                status_code=502,
+                detail="Data tren dashboard dari Supabase tidak valid.",
+            )
+        trend = []
+        for point in raw_trend:
+            if (
+                not isinstance(point, dict)
+                or not isinstance(point.get("date"), str)
+                or any(
+                    type(point.get(metric)) is not int or point[metric] < 0
+                    for metric in ("users", "products", "orders")
+                )
+            ):
+                raise HTTPException(
+                    status_code=502,
+                    detail="Supabase mengembalikan format tren dashboard yang tidak valid.",
+                )
+            try:
+                date.fromisoformat(point["date"])
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=502,
+                    detail="Tanggal pada tren dashboard tidak valid.",
+                ) from exc
+            trend.append(point)
 
     return {
         "metrics": metrics,
-        "trend": [],
+        "trend": trend,
         "system": {
             "api": "healthy",
             "supabase_auth": "healthy",
             "database": {"status": "healthy", "engine": "postgresql"},
-            "ollama": "not_configured",
+            "ai": {
+                "provider": "Gemini",
+                "status": (
+                    "configured"
+                    if settings.gemini_api_key.strip()
+                    else "not_configured"
+                ),
+                "model": settings.gemini_model,
+            },
         },
-        "unavailable": [
-            "product_moderation_status",
-            "payments",
-            "complaints",
-            "ai_agents",
-            "ai_approvals",
-            "audit_logs",
-        ],
+        "unavailable": unavailable,
     }
 
 
@@ -553,7 +1094,7 @@ def list_seller_applications(
         "rest/v1/seller_applications",
         params={
             "select": "*",
-            "order": "id.desc",
+            "order": "created_at.desc,id.desc",
         },
         offset=offset,
         limit=limit,

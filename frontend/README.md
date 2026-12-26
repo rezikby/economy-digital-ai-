@@ -52,6 +52,32 @@ lib/
 - `presentation/superadmin/screens/`: Halaman khusus superadmin, seperti dashboard analitik, manajemen pengguna, dan verifikasi toko.
 - `presentation/superadmin/widgets/`: Widget khusus dan reusable untuk tampilan superadmin.
 
+## Struktur halaman Super Admin
+
+Agar perubahan style tidak tercampur dengan akses data dan state, halaman
+Super Admin menggunakan pembagian tanggung jawab berikut:
+
+- `screens/`: entry point halaman; membuat dan membuang controller, lalu
+  menghubungkan controller ke view.
+- `views/` dan `components/`: susunan widget, layout, warna, serta interaksi UI.
+  Perubahan visual sebaiknya dimulai dari folder ini.
+- `controllers/`: state halaman, pemuatan data, pagination, filter, dan aksi
+  pengguna. Controller menggunakan repository dan tidak membangun widget.
+- `repositories/`: komunikasi HTTP dengan backend serta parsing respons.
+- `models/`: bentuk data yang dipakai bersama oleh controller, repository,
+  dan view.
+
+Alur data umumnya:
+
+```text
+Screen -> Controller -> Repository -> Backend API
+   \          |
+    \------> View
+```
+
+Halaman yang hanya berupa placeholder belum memiliki alur data atau logic
+terpisah sampai endpoint backend untuk halaman tersebut tersedia.
+
 ## Getting Started
 
 This project is a starting point for a Flutter application.

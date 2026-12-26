@@ -1,21 +1,33 @@
 import 'package:flutter/material.dart';
 
+<<<<<<< Updated upstream
 import '../../../data/models/complaint_models.dart';
 import '../../../data/repositories/complaint_repository.dart';
 import '../../shared/complaint_widgets.dart';
+=======
+import '../controllers/admin_complaints_controller.dart';
+import '../repositories/admin_complaints_repository.dart';
+import '../views/superadmin_complaints_view.dart';
+>>>>>>> Stashed changes
 
 class SuperAdminComplaintsScreen extends StatefulWidget {
   const SuperAdminComplaintsScreen({
     super.key,
+<<<<<<< Updated upstream
     this.backendApiUrl = const String.fromEnvironment(
       'BACKEND_API_URL',
       defaultValue: 'http://127.0.0.1:8000',
     ),
     this.accessTokenProvider,
+=======
+    required this.backendApiUrl,
+    required this.accessTokenProvider,
+>>>>>>> Stashed changes
     this.repository,
   });
 
   final String backendApiUrl;
+<<<<<<< Updated upstream
   final String? Function()? accessTokenProvider;
   final ComplaintRepository? repository;
 
@@ -449,4 +461,42 @@ class _SuperAdminComplaintsScreenState
       ),
     );
   }
+=======
+  final String? Function() accessTokenProvider;
+  final AdminComplaintsRepository? repository;
+
+  @override
+  State<SuperAdminComplaintsScreen> createState() =>
+      _SuperAdminComplaintsScreenState();
+}
+
+class _SuperAdminComplaintsScreenState
+    extends State<SuperAdminComplaintsScreen> {
+  late final AdminComplaintsController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AdminComplaintsController(
+      repository:
+          widget.repository ??
+          AdminComplaintsRepository(
+            backendApiUrl: widget.backendApiUrl,
+            accessTokenProvider: widget.accessTokenProvider,
+          ),
+    )..initialize();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _controller,
+    builder: (context, _) => SuperAdminComplaintsView(controller: _controller),
+  );
+>>>>>>> Stashed changes
 }

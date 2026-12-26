@@ -1,4 +1,5 @@
 {
+<<<<<<< Updated upstream
   "5e9f768e-5abb-4cdb-a8d2-b8f78a436094": {
     "id": "5e9f768e-5abb-4cdb-a8d2-b8f78a436094",
     "user_id": "4983061a-a919-44ef-bc5e-42cec1828cc6",
@@ -174,5 +175,46 @@
     "created_at": "2026-12-26T06:26:29.369348+00:00",
     "expires_at": "2026-12-26T06:41:29.369348+00:00",
     "resolved_at": "2026-12-26T06:27:19.079936+00:00"
+=======
+  "76a683ca-62cb-4e45-9449-14926ad917da": {
+    "id": "76a683ca-62cb-4e45-9449-14926ad917da",
+    "user_id": "c8fa69cc-86f9-4681-8b75-27994d8e9bf0",
+    "user_name": "rezikobay75@gmail.com",
+    "user_email": "rezikobay75@gmail.com",
+    "role": "superadmin",
+    "tool_name": "buat_pengguna_buyer",
+    "title": "Konfirmasi Undangan Akun Buyer",
+    "summary": "Kirim undangan akun Buyer kepada rezi (rezi230107ww@gmail.com).",
+    "details": [
+      {
+        "label": "Jenis akun",
+        "value": "Buyer"
+      },
+      {
+        "label": "Nama",
+        "value": "rezi"
+      },
+      {
+        "label": "Email",
+        "value": "rezi230107ww@gmail.com"
+      },
+      {
+        "label": "Cara aktivasi",
+        "value": "Undangan email dikirim setelah disetujui; pengguna membuat password sendiri."
+      },
+      {
+        "label": "Password",
+        "value": "Tidak dibuat atau ditampilkan oleh AI."
+      }
+    ],
+    "payload": {
+      "name": "rezi",
+      "email": "rezi230107ww@gmail.com"
+    },
+    "status": "APPROVED",
+    "created_at": "2026-12-26T18:34:35.085185+00:00",
+    "expires_at": "2026-12-26T18:49:35.085185+00:00",
+    "resolved_at": "2026-12-26T18:34:47.170758+00:00"
+>>>>>>> Stashed changes
   }
 }

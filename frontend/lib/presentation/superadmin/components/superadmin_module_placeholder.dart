@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
-const _moduleText = Color(0xFF172033);
-const _moduleSecondary = Color(0xFF64748B);
-const _moduleBorder = Color(0xFFE5EAF3);
+import '../admin_ui_theme.dart';
+
+const _moduleText = SuperAdminUiTheme.textPrimary;
+const _moduleSecondary = SuperAdminUiTheme.textSecondary;
+const _moduleBorder = SuperAdminUiTheme.border;
 
 class SuperAdminModulePlaceholder extends StatelessWidget {
   const SuperAdminModulePlaceholder({
@@ -16,48 +18,58 @@ class SuperAdminModulePlaceholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 520),
-          child: Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              border: Border.all(color: _moduleBorder),
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 32, color: _moduleText),
-                const SizedBox(height: 14),
-                Text(
-                  title,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: _moduleText,
-                    fontSize: 19,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Halaman ini dapat dibuka, tetapi API pengelolaannya belum '
-                  'tersedia. Data tidak ditampilkan sampai endpoint terhubung.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: _moduleSecondary,
-                    fontSize: 13,
-                    height: 1.5,
-                  ),
-                ),
-              ],
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 22, 24, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              color: _moduleText,
+              fontSize: 22,
+              fontWeight: FontWeight.w700,
             ),
           ),
-        ),
+          const SizedBox(height: 20),
+          Expanded(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: SuperAdminUiTheme.surface,
+                    border: Border.all(color: _moduleBorder),
+                    borderRadius: BorderRadius.circular(
+                      SuperAdminUiTheme.cardRadius,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(icon, size: 24, color: _moduleSecondary),
+                      const SizedBox(width: 14),
+                      const Expanded(
+                        child: Text(
+                          'Halaman ini dapat dibuka, tetapi API '
+                          'pengelolaannya belum tersedia. Data tidak '
+                          'ditampilkan sampai endpoint terhubung.',
+                          style: TextStyle(
+                            color: _moduleSecondary,
+                            fontSize: 13,
+                            height: 1.5,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

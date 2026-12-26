@@ -85,7 +85,9 @@ class _SuperAdminSellerApplicationsView extends StatelessWidget {
           FilledButton(
             style: isApproval
                 ? null
-                : FilledButton.styleFrom(backgroundColor: Colors.red),
+                : FilledButton.styleFrom(
+                    backgroundColor: SuperAdminUiTheme.danger,
+                  ),
             onPressed: () => Navigator.pop(dialogContext, true),
             child: Text(isApproval ? 'Terima' : 'Tolak'),
           ),
@@ -131,7 +133,9 @@ class _SuperAdminSellerApplicationsView extends StatelessWidget {
                 child: const Text('Batal'),
               ),
               FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: Colors.red),
+                style: FilledButton.styleFrom(
+                  backgroundColor: SuperAdminUiTheme.danger,
+                ),
                 onPressed: () => Navigator.pop(dialogContext, true),
                 child: Text(confirmLabel),
               ),
@@ -209,7 +213,9 @@ class _SuperAdminSellerApplicationsView extends StatelessWidget {
       ..showSnackBar(
         SnackBar(
           content: Text(message),
-          backgroundColor: isError ? Colors.red : _sellerApplicationsPrimary,
+          backgroundColor: isError
+              ? SuperAdminUiTheme.danger
+              : _sellerApplicationsPrimary,
         ),
       );
   }
@@ -218,6 +224,26 @@ class _SuperAdminSellerApplicationsView extends StatelessWidget {
   Widget build(BuildContext context) {
     final page = controller.page;
     final items = page?.items ?? const <SellerApplication>[];
+    if (page != null) {
+      AdminSearchIndexScope.update(context, 'Pengajuan Seller', [
+        for (final application in items)
+          AdminSearchEntry(
+            section: 'Pengajuan Seller',
+            title: application.businessName.isEmpty
+                ? application.applicantName
+                : application.businessName,
+            subtitle: '${application.applicantName} · ${application.status}',
+            searchableValues: [
+              application.id,
+              application.userId,
+              application.businessCategory,
+              application.address,
+              application.phone,
+              application.description,
+            ],
+          ),
+      ]);
+    }
     final start = page == null || page.total == 0 ? 0 : page.offset + 1;
     final end = page == null
         ? 0
@@ -247,7 +273,7 @@ class _SuperAdminSellerApplicationsView extends StatelessWidget {
             child: Container(
               decoration: BoxDecoration(
                 color: Colors.white,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(5),
                 border: Border.all(color: _sellerApplicationsBorder),
               ),
               child: Column(
@@ -892,13 +918,13 @@ class _ApplicationRow extends StatelessWidget {
                   _ApplicationActionIcon(
                     tooltip: 'Terima pengajuan',
                     icon: Icons.check_circle_outline,
-                    color: const Color(0xFF067647),
+                    color: SuperAdminUiTheme.success,
                     onPressed: enabled ? onApprove : null,
                   ),
                   _ApplicationActionIcon(
                     tooltip: 'Tolak pengajuan',
                     icon: Icons.cancel_outlined,
-                    color: const Color(0xFFB42318),
+                    color: SuperAdminUiTheme.danger,
                     onPressed: enabled ? onReject : null,
                   ),
                 ],
@@ -1063,9 +1089,9 @@ class _ApplicationStatus extends StatelessWidget {
   Widget build(BuildContext context) {
     final normalizedStatus = status.trim().toUpperCase();
     final (Color foreground, Color background) = switch (normalizedStatus) {
-      'APPROVED' => (const Color(0xFF067647), const Color(0xFFECFDF3)),
-      'REJECTED' => (const Color(0xFFB42318), const Color(0xFFFEF3F2)),
-      _ => (const Color(0xFFB54708), const Color(0xFFFFFAEB)),
+      'APPROVED' => (SuperAdminUiTheme.success, SuperAdminUiTheme.successSoft),
+      'REJECTED' => (SuperAdminUiTheme.danger, SuperAdminUiTheme.dangerSoft),
+      _ => (SuperAdminUiTheme.warning, SuperAdminUiTheme.warningSoft),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),

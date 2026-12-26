@@ -98,6 +98,7 @@ class AdminDashboardData {
     final unavailableValue = json['unavailable'];
     if (metricsValue is! Map<String, dynamic> ||
         trendValue is! List<dynamic> ||
+        (trendValue.isNotEmpty && trendValue.length != 7) ||
         systemValue is! Map<String, dynamic> ||
         unavailableValue is! List<dynamic>) {
       throw const FormatException('Data dashboard tidak lengkap.');
@@ -176,23 +177,31 @@ class DashboardSystemStatus {
     required this.supabaseAuth,
     required this.databaseStatus,
     required this.databaseEngine,
-    required this.ollama,
+    required this.aiProvider,
+    required this.aiStatus,
+    required this.aiModel,
   });
 
   final String api;
   final String supabaseAuth;
   final String databaseStatus;
   final String databaseEngine;
-  final String ollama;
+  final String aiProvider;
+  final String aiStatus;
+  final String aiModel;
 
   factory DashboardSystemStatus.fromJson(Map<String, dynamic> json) {
     final databaseValue = json['database'];
+    final aiValue = json['ai'];
     if (json['api'] is! String ||
         json['supabase_auth'] is! String ||
-        json['ollama'] is! String ||
         databaseValue is! Map<String, dynamic> ||
         databaseValue['status'] is! String ||
-        databaseValue['engine'] is! String) {
+        databaseValue['engine'] is! String ||
+        aiValue is! Map<String, dynamic> ||
+        aiValue['provider'] is! String ||
+        aiValue['status'] is! String ||
+        aiValue['model'] is! String) {
       throw const FormatException('Status sistem dashboard tidak valid.');
     }
     return DashboardSystemStatus(
@@ -200,7 +209,9 @@ class DashboardSystemStatus {
       supabaseAuth: json['supabase_auth'] as String,
       databaseStatus: databaseValue['status'] as String,
       databaseEngine: databaseValue['engine'] as String,
-      ollama: json['ollama'] as String,
+      aiProvider: aiValue['provider'] as String,
+      aiStatus: aiValue['status'] as String,
+      aiModel: aiValue['model'] as String,
     );
   }
 }

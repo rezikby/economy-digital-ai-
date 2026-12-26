@@ -39,6 +39,8 @@ dependencies:
   file_saver: ^0.4.0
   image_picker: ^1.2.4
   flutter_markdown_plus: ^1.1.0
+  flutter_svg: ^2.6.0
+  iconsax_flutter: ^1.0.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -63,6 +65,7 @@ flutter:
 
   assets:
     - assets/images/
+    - assets/images/icons/
 
   fonts:
     - family: Akatab

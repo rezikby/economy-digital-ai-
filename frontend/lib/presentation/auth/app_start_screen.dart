@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../auth/auth_service.dart';
 import '../superadmin/repositories/admin_dashboard_repository.dart';
+import '../superadmin/repositories/admin_users_repository.dart';
+import '../superadmin/repositories/seller_applications_repository.dart';
 import '../superadmin/screens/superadmin_dashboard_screen.dart';
 import 'onboarding_screen.dart';
 
@@ -12,12 +14,16 @@ class AppStartScreen extends StatefulWidget {
     required this.backendApiUrl,
     this.unauthenticatedBuilder,
     this.dashboardRepository,
+    this.usersRepository,
+    this.sellerApplicationsRepository,
   });
 
   final AuthService authService;
   final String backendApiUrl;
   final WidgetBuilder? unauthenticatedBuilder;
   final DashboardRepository? dashboardRepository;
+  final AdminUsersRepository? usersRepository;
+  final SellerApplicationsRepository? sellerApplicationsRepository;
 
   @override
   State<AppStartScreen> createState() => _AppStartScreenState();
@@ -45,6 +51,8 @@ class _AppStartScreenState extends State<AppStartScreen> {
         authService: widget.authService,
         backendApiUrl: widget.backendApiUrl,
         repository: widget.dashboardRepository,
+        usersRepository: widget.usersRepository,
+        sellerApplicationsRepository: widget.sellerApplicationsRepository,
       );
     } on AuthServiceException catch (error) {
       if (error.statusCode == 401 || error.statusCode == 403) {

@@ -180,7 +180,7 @@ class SupabaseAuthTests(unittest.TestCase):
             "role": "superadmin",
         },
     )
-    def test_dashboard_returns_live_count_metrics(
+    def test_dashboard_returns_live_metrics_and_trend(
         self,
         mock_verify,
     ):
@@ -191,17 +191,29 @@ class SupabaseAuthTests(unittest.TestCase):
                 "buyers_total": 2,
                 "sellers_total": 3,
                 "products_total": 4,
+                "products_in_stock": 3,
+                "products_out_of_stock": 1,
                 "orders_total": 5,
                 "orders_today": 6,
                 "orders_pending": 7,
                 "orders_completed": 8,
                 "orders_cancelled": 9,
+                "trend": [
+                    {
+                        "date": f"2026-12-{day:02}",
+                        "users": day,
+                        "products": day + 1,
+                        "orders": day + 2,
+                    }
+                    for day in range(19, 26)
+                ],
             },
         ) as mock_summary:
-            response = TestClient(app).get(
-                "/api/v1/admin/dashboard",
-                headers={"Authorization": "Bearer admin-token"},
-            )
+            with patch("app.api.v1.admin.settings.gemini_api_key", "test-key"):
+                response = TestClient(app).get(
+                    "/api/v1/admin/dashboard",
+                    headers={"Authorization": "Bearer admin-token"},
+                )
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(
@@ -211,6 +223,8 @@ class SupabaseAuthTests(unittest.TestCase):
                 "buyers_total": 2,
                 "sellers_total": 3,
                 "products_total": 4,
+                "products_in_stock": 3,
+                "products_out_of_stock": 1,
                 "orders_total": 5,
                 "orders_today": 6,
                 "orders_pending": 7,
@@ -218,7 +232,25 @@ class SupabaseAuthTests(unittest.TestCase):
                 "orders_cancelled": 9,
             },
         )
-        self.assertEqual(response.json()["trend"], [])
+        self.assertEqual(len(response.json()["trend"]), 7)
+        self.assertEqual(
+            response.json()["trend"][0],
+            {
+                "date": "2026-12-19",
+                "users": 19,
+                "products": 20,
+                "orders": 21,
+            },
+        )
+        self.assertEqual(
+            response.json()["system"]["ai"],
+            {
+                "provider": "Gemini",
+                "status": "configured",
+                "model": settings.gemini_model,
+            },
+        )
+        self.assertEqual(response.json()["unavailable"], [])
         mock_summary.assert_called_once_with(
             "POST",
             "rest/v1/rpc/admin_dashboard_summary",
@@ -249,6 +281,46 @@ class SupabaseAuthTests(unittest.TestCase):
         )
 
         self.assertEqual(response.status_code, 502)
+
+    @patch(
+        "app.api.v1.admin._service_request",
+        return_value={
+            "users_total": 1,
+            "buyers_total": 1,
+            "sellers_total": 0,
+            "products_total": 0,
+            "orders_total": 0,
+            "orders_today": 0,
+            "orders_pending": 0,
+            "orders_completed": 0,
+            "orders_cancelled": 0,
+        },
+    )
+    @patch(
+        "app.api.v1.admin.verify_superadmin_access_token",
+        return_value={
+            "user_id": "user-uuid",
+            "email": "admin@example.com",
+            "role": "superadmin",
+        },
+    )
+    def test_dashboard_returns_legacy_metrics_when_migration_is_missing(
+        self,
+        _mock_verify,
+        _mock_summary,
+    ):
+        response = TestClient(app).get(
+            "/api/v1/admin/dashboard",
+            headers={"Authorization": "Bearer admin-token"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["metrics"]["users_total"], 1)
+        self.assertNotIn("products_in_stock", response.json()["metrics"])
+        self.assertEqual(response.json()["trend"], [])
+        self.assertEqual(
+            response.json()["unavailable"], ["dashboard_metrics_migration"]
+        )
 
     @patch(
         "app.api.v1.admin._profile_page_with_optional_avatar",
@@ -627,6 +699,10 @@ class SupabaseAuthTests(unittest.TestCase):
         self.assertEqual(
             mock_page.call_args.kwargs["params"]["select"],
             "*",
+        )
+        self.assertEqual(
+            mock_page.call_args.kwargs["params"]["order"],
+            "created_at.desc,id.desc",
         )
         self.assertEqual(mock_page.call_args.kwargs["limit"], 10)
         self.assertEqual(mock_page.call_args.kwargs["offset"], 20)

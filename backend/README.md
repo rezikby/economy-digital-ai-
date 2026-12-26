@@ -77,9 +77,16 @@ sebelum menggunakan key tersebut.
 Halaman Pengguna juga dapat mengganti role Buyer dan Seller; pergantian role
 memperbarui kolom `role` dan flag `is_buyer`/`is_seller` sekaligus tanpa
 menghapus data produk atau pesanan.
-Dashboard Super Admin menggabungkan sembilan metrik melalui satu RPC agregat
-Supabase, bukan sembilan request terpisah. Dashboard, daftar Pengguna, dan
-Pengajuan Seller diperbarui diam-diam setiap lima detik saat halamannya aktif.
+Dashboard Super Admin mengambil metrik stok, jumlah akun/transaksi, dan tren
+aktivitas tujuh hari melalui satu RPC agregat Supabase. Backend tetap dapat
+menampilkan metrik dasar dari RPC versi lama; tren dan rincian stok akan
+ditandai belum tersedia sampai migration berikut dijalankan:
+[`supabase/admin_dashboard_metrics_migration.sql`](./supabase/admin_dashboard_metrics_migration.sql)
+di Supabase SQL Editor agar fungsi RPC menyediakan field tren dan stok yang
+dibutuhkan UI. Status Gemini menunjukkan ketersediaan konfigurasi API key,
+bukan hasil ping ke layanan Gemini.
+Dashboard, daftar Pengguna, dan Pengajuan Seller diperbarui diam-diam setiap
+lima detik saat halamannya aktif.
 Halaman Audit Log memakai `GET /api/v1/admin/audit-logs` untuk membaca semua
 kolom dan seluruh rekaman dari tabel `seller_audit_logs`. Endpoint memerlukan
 access token Super Admin, menggunakan paginasi, dan membaca data melalui
@@ -162,6 +169,37 @@ flag role selalu konsisten, serta menyediakan RPC ringkasan dashboard
 Jika migration ini sebelumnya sudah dijalankan, jalankan ulang file yang telah
 diperbarui agar fungsi RPC tersedia. Jangan berikan akses `service_role` kepada
 Flutter atau pengguna akhir.
+
+Menu **Kebijakan AI** memakai tabel `public.ai_policies` yang sudah ada, tanpa
+migrasi tambahan. Chat aplikasi menerapkan kebijakan aktif `GLOBAL` dan
+kebijakan `BUSINESS` tanpa `agent_id`; `auto_approve_transactions` tidak
+menonaktifkan konfirmasi manual. Super Admin dapat menghapus kebijakan dari
+layar Kebijakan AI setelah menyetujui dialog konfirmasi; penghapusan bersifat
+permanen.
+
+Halaman **Persetujuan AI** membaca antrean dari `public.ai_approvals` dan
+konteksnya dari `public.ai_tasks` serta `public.ai_agents`. Sebelum memakai
+fitur keputusan, jalankan `supabase/ai_approval_decision_migration.sql` di
+Supabase SQL Editor. Persetujuan mengubah task menjadi `QUEUED`; hal ini hanya
+mengantrekannya dan tidak menjamin eksekusi karena pemroses task harus tersedia
+terpisah.
+
+Halaman **Monitoring AI** membaca ringkasan status agent/task dan aktivitas
+terbaru dari `public.ai_agents`, `public.ai_tasks`, `public.ai_tool_logs`, dan
+`public.ai_audit_logs`. Halaman ini hanya untuk pemantauan dan tidak mengubah
+atau mengeksekusi task.
+
+Halaman **Komplain** membaca laporan, percakapan, riwayat, lampiran, dan data
+pesanan terkait dari tabel `public.complaints`, `public.complaint_messages`,
+`public.complaint_events`, `public.complaint_attachments`, `public.orders`, dan
+`public.profiles`. Untuk mengaktifkan tombol peninjauan, balasan/catatan,
+keputusan, dan penutupan kasus, jalankan
+[`supabase/admin_complaints_workflow.sql`](./supabase/admin_complaints_workflow.sql)
+di Supabase SQL Editor. Mutasi dilakukan atomik dan setiap tindakan dicatat di
+`complaint_events`. Keputusan Refund, kirim ulang, voucher, atau pembatalan
+hanya direkam; fitur ini tidak mengubah pembayaran atau pesanan secara
+otomatis. Bukti diunduh melalui tautan sementara yang dibuat backend; jangan
+memberikan `SUPABASE_SERVICE_ROLE_KEY` ke aplikasi Flutter.
 
 Pendaftaran publik hanya dapat membuat peran pembeli atau penjual. Untuk
 menjadikan akun Super Admin, atur role dan status akun di **App Metadata**

@@ -2,22 +2,24 @@ import 'package:file_saver/file_saver.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../admin_ui_theme.dart';
 import '../controllers/admin_users_controller.dart';
+import '../models/admin_search_index.dart';
 import '../models/admin_user.dart';
 import '../repositories/admin_users_repository.dart';
 
 part '../views/superadmin_users_view.dart';
 
-const _usersPrimary = Color(0xFF003399);
-const _usersPrimaryLight = Color(0xFFEFF4FF);
-const _usersSurface = Color(0xFFF2F6FF);
-const _usersCard = Colors.white;
-const _usersBorder = Color(0xFFE5EAF3);
-const _usersText = Color(0xFF172033);
-const _usersSecondary = Color(0xFF64748B);
-const _usersDanger = Color(0xFFCE3434);
-const _usersDangerLight = Color(0xFFFEF3F2);
-const _usersSuccess = Color(0xFF067647);
+const _usersPrimary = SuperAdminUiTheme.primary;
+const _usersPrimaryLight = SuperAdminUiTheme.primarySoft;
+const _usersSurface = SuperAdminUiTheme.page;
+const _usersCard = SuperAdminUiTheme.surface;
+const _usersBorder = SuperAdminUiTheme.border;
+const _usersText = SuperAdminUiTheme.textPrimary;
+const _usersSecondary = SuperAdminUiTheme.textSecondary;
+const _usersDanger = SuperAdminUiTheme.danger;
+const _usersDangerLight = SuperAdminUiTheme.dangerSoft;
+const _usersSuccess = SuperAdminUiTheme.success;
 
 class SuperAdminUsersScreen extends StatefulWidget {
   const SuperAdminUsersScreen({

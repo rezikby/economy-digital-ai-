@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../admin_ui_theme.dart';
 import '../../shared/ai_chat_sheet.dart';
 
 class SuperAdminAiChatPopup extends StatelessWidget {
@@ -27,7 +28,7 @@ class SuperAdminAiChatPopup extends StatelessWidget {
         'Ada pengajuan seller pending?',
         'Lihat produk terbaru',
       ],
-      headerColor: const Color(0xFF003399),
+      headerColor: SuperAdminUiTheme.primary,
       assistantLogoAsset: 'assets/images/logo_nusaniaga.png',
       enableSuperAdminCommands: true,
       onDragUpdate: onDragUpdate,

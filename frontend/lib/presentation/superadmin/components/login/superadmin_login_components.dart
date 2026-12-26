@@ -1,4 +1,4 @@
-part of '../../screens/superadmin_login_screen.dart';
+part of '../../views/superadmin_login_view.dart';
 
 class _InlineMessage extends StatelessWidget {
   const _InlineMessage({

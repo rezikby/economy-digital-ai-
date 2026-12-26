@@ -174,6 +174,22 @@ class _SuperAdminUsersViewState extends State<_SuperAdminUsersView> {
   Widget build(BuildContext context) {
     final page = _controller.page;
     final selectedCount = _controller.selectedIds.length;
+    if (page != null) {
+      AdminSearchIndexScope.update(context, 'Pengguna', [
+        for (final user in page.items)
+          AdminSearchEntry(
+            section: 'Pengguna',
+            title: user.fullName.isEmpty ? user.email : user.fullName,
+            subtitle: '${user.email} · ${user.accountStatus}',
+            searchableValues: [
+              user.id,
+              user.phone,
+              if (user.isBuyer) 'Buyer',
+              if (user.isSeller) 'Seller',
+            ],
+          ),
+      ]);
+    }
 
     return Container(
       color: _usersSurface,
@@ -193,7 +209,7 @@ class _SuperAdminUsersViewState extends State<_SuperAdminUsersView> {
             ),
             const SizedBox(height: 2),
             const Text(
-              'Daftar akun Buyer dan Seller dari Supabase.',
+              'Kelola akun Buyer dan Seller.',
               style: TextStyle(color: _usersSecondary, fontSize: 13),
             ),
             const SizedBox(height: 16),
@@ -203,7 +219,7 @@ class _SuperAdminUsersViewState extends State<_SuperAdminUsersView> {
               child: Container(
                 decoration: BoxDecoration(
                   color: _usersCard,
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(5),
                   border: Border.all(color: _usersBorder),
                 ),
                 child: Column(
@@ -310,12 +326,26 @@ class _SuperAdminUsersViewState extends State<_SuperAdminUsersView> {
                         children: [
                           const Spacer(),
                           if (page != null)
-                            Text(
-                              '${page.total} akun',
-                              style: const TextStyle(
-                                color: _usersSecondary,
-                                fontSize: 12,
-                              ),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  '${page.total}',
+                                  style: const TextStyle(
+                                    color: _usersText,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                const Text(
+                                  'akun',
+                                  style: TextStyle(
+                                    color: _usersSecondary,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
                             ),
                         ],
                       ),
@@ -556,7 +586,7 @@ class _UsersTabs extends StatelessWidget {
       width: double.infinity,
       decoration: const BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(8)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(5)),
       ),
       child: Row(
         children: tabs.map((t) {
@@ -674,7 +704,7 @@ class _SearchBox extends StatelessWidget {
         onChanged: onChanged,
         style: const TextStyle(fontSize: 13, color: _usersText),
         decoration: InputDecoration(
-          hintText: 'Cari pengguna...',
+          hintText: 'Cari nama atau email...',
           hintStyle: const TextStyle(color: _usersSecondary, fontSize: 13),
           prefixIcon: const Icon(
             Icons.search,
@@ -913,6 +943,7 @@ class _AdminUsersTable extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
+              const SizedBox(width: 46),
               const Expanded(
                 flex: 3,
                 child: _HeaderCell(label: 'Pengguna', showSortIcon: true),
@@ -1041,6 +1072,8 @@ class _UserRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
+          _UserAvatar(user: user),
+          const SizedBox(width: 10),
           // User info
           Expanded(
             flex: 3,
@@ -1132,6 +1165,66 @@ class _UserRow extends StatelessWidget {
       ),
     );
   }
+}
+
+class _UserAvatar extends StatelessWidget {
+  const _UserAvatar({required this.user});
+
+  final AdminUser user;
+
+  @override
+  Widget build(BuildContext context) {
+    final avatarUrl = user.avatarUrl?.trim();
+    final initials = _userInitials(_displayName(user));
+    final fallback = _UserInitialsAvatar(initials: initials);
+    if (avatarUrl == null || avatarUrl.isEmpty) return fallback;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(18),
+      child: SizedBox(
+        width: 36,
+        height: 36,
+        child: Image.network(
+          avatarUrl,
+          fit: BoxFit.cover,
+          errorBuilder: (context, error, stackTrace) => fallback,
+        ),
+      ),
+    );
+  }
+}
+
+class _UserInitialsAvatar extends StatelessWidget {
+  const _UserInitialsAvatar({required this.initials});
+
+  final String initials;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 36,
+    height: 36,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      color: _usersPrimaryLight,
+      borderRadius: BorderRadius.circular(18),
+    ),
+    child: Text(
+      initials,
+      style: const TextStyle(
+        color: _usersPrimary,
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+  );
+}
+
+String _userInitials(String name) {
+  final parts = name
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((part) => part.isNotEmpty)
+      .take(2);
+  return parts.map((part) => part.substring(0, 1).toUpperCase()).join();
 }
 
 class _TypeText extends StatelessWidget {
@@ -1470,7 +1563,7 @@ class _AdminUserDetailsDialogState extends State<_AdminUserDetailsDialog> {
             decoration: BoxDecoration(
               color: Colors.white,
               border: Border.all(color: _usersBorder),
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(5),
             ),
             child: Column(children: children),
           ),
@@ -1509,7 +1602,7 @@ class _AdminUserDetailsDialogState extends State<_AdminUserDetailsDialog> {
                   color: Colors.white,
                   shape: RoundedRectangleBorder(
                     side: const BorderSide(color: _usersBorder),
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(5),
                   ),
                   clipBehavior: Clip.antiAlias,
                   child: ExpansionTile(

@@ -27,11 +27,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Audit Log'), findsOneWidget);
+    expect(find.text('Muat ulang'), findsNothing);
     expect(find.text('Total aktivitas'), findsOneWidget);
     expect(find.textContaining('24 aktivitas'), findsOneWidget);
     expect(find.text('Rezi menambahkan produk'), findsOneWidget);
     expect(find.text('Product Created'), findsNothing);
-    expect(find.textContaining('Oleh: Rezi'), findsOneWidget);
+    expect(find.textContaining('ID: product-id'), findsOneWidget);
     expect(find.textContaining('Beras Premium'), findsNothing);
 
     await tester.tap(find.text('Rezi menambahkan produk'));
@@ -53,6 +54,32 @@ void main() {
     await tester.pumpAndSettle();
     expect(repository.requestedOffsets, [0, 20]);
     expect(find.text('Rezi memperbarui produk'), findsOneWidget);
+  });
+
+  testWidgets('audit log remains readable on a narrow screen', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SuperAdminAuditLogScreen(
+            backendApiUrl: 'http://localhost:8000',
+            accessTokenProvider: () => 'admin-token',
+            repository: _FakeAuditLogsRepository(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Aktivitas terbaru'), findsOneWidget);
+    expect(find.text('Rezi menambahkan produk'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }
 
