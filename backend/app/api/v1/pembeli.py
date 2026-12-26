@@ -13,6 +13,10 @@ from app.db.supabase import (
 )
 from app.models.user import User
 from app.services.seller_bank import get_seller_bank_account
+from app.services.shipment_tracking import (
+    add_tracking_event,
+    get_order_tracking,
+)
 from app.services.seller_statistics import normalize_order_status
 
 
@@ -910,13 +914,50 @@ def confirm_buyer_order(
     order_id: str,
     current_user: User = Depends(require_roles(*_BUYER_ROLES)),
 ):
-    return _update_buyer_order_status(
+    updated = _update_buyer_order_status(
         order_id=order_id,
         current_user=current_user,
         allowed_from={"shipped"},
         target_lower="completed",
         target_upper="COMPLETED",
     )
+    add_tracking_event(
+        order_id=order_id,
+        status_title="Pesanan diterima pembeli",
+        location="Alamat Pembeli",
+        note="Pembeli mengonfirmasi barang telah tiba dalam kondisi aman.",
+        is_safe=True,
+        updated_by=current_user.name or "Pembeli",
+    )
+    return updated
+
+
+@router.get("/orders/{order_id}/tracking")
+def get_buyer_order_tracking(
+    order_id: str,
+    current_user: User = Depends(require_roles(*_BUYER_ROLES)),
+):
+    rows = supabase_service_request(
+        "GET",
+        "rest/v1/orders",
+        params={
+            "select": "id,status,courier,tracking_number,shipping_address",
+            "id": f"eq.{order_id}",
+            "buyer_id": f"eq.{current_user.id}",
+            "limit": "1",
+        },
+    )
+    if not isinstance(rows, list) or not rows:
+        raise HTTPException(status_code=404, detail="Pesanan tidak ditemukan.")
+    order = rows[0]
+    return {
+        "order_id": str(order.get("id")),
+        "status": normalize_order_status(order.get("status")),
+        "courier": order.get("courier"),
+        "tracking_number": order.get("tracking_number"),
+        "shipping_address": order.get("shipping_address"),
+        "events": get_order_tracking(order_id),
+    }
 
 
 @router.post("/orders/{order_id}/cancel")

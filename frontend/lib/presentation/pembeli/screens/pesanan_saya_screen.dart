@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../shared/order_tracking_sheet.dart';
 import '../repositories/pembeli_repository.dart';
 
 class PesananSayaScreen extends StatefulWidget {
@@ -708,8 +709,51 @@ class _PesananSayaScreenState extends State<PesananSayaScreen> {
                 ),
               ],
             ),
+          ] else if (order.status == 'processing') ...[
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(foregroundColor: _primary),
+                onPressed: () => showOrderTrackingSheet(
+                  context,
+                  orderId: order.id,
+                  productName: order.items.isNotEmpty
+                      ? order.items.map((e) => e.productName).join(', ')
+                      : 'Pesanan #${order.id}',
+                  status: order.status,
+                  isSeller: false,
+                  courier: order.courier,
+                  trackingNumber: order.trackingNumber,
+                  shippingAddress: order.shippingAddress,
+                ),
+                icon: const Icon(Icons.local_shipping_outlined, size: 18),
+                label: const Text('Lacak Pengiriman'),
+              ),
+            ),
           ] else if (order.status == 'shipped') ...[
             const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(foregroundColor: _primary),
+                onPressed: () => showOrderTrackingSheet(
+                  context,
+                  orderId: order.id,
+                  productName: order.items.isNotEmpty
+                      ? order.items.map((e) => e.productName).join(', ')
+                      : 'Pesanan #${order.id}',
+                  status: order.status,
+                  isSeller: false,
+                  courier: order.courier,
+                  trackingNumber: order.trackingNumber,
+                  shippingAddress: order.shippingAddress,
+                ),
+                icon: const Icon(Icons.local_shipping_outlined, size: 18),
+                label: const Text('Lacak Posisi Barang'),
+              ),
+            ),
+            const SizedBox(height: 8),
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
@@ -719,6 +763,30 @@ class _PesananSayaScreenState extends State<PesananSayaScreen> {
                 onPressed: isBusy ? null : () => _confirmReceipt(order),
                 icon: const Icon(Icons.check_circle_outline, size: 18),
                 label: const Text('Konfirmasi Pesanan Diterima'),
+              ),
+            ),
+          ] else if (order.status == 'completed') ...[
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF15803D),
+                ),
+                onPressed: () => showOrderTrackingSheet(
+                  context,
+                  orderId: order.id,
+                  productName: order.items.isNotEmpty
+                      ? order.items.map((e) => e.productName).join(', ')
+                      : 'Pesanan #${order.id}',
+                  status: order.status,
+                  isSeller: false,
+                  courier: order.courier,
+                  trackingNumber: order.trackingNumber,
+                  shippingAddress: order.shippingAddress,
+                ),
+                icon: const Icon(Icons.history_outlined, size: 18),
+                label: const Text('Lihat Riwayat Pengiriman'),
               ),
             ),
           ],

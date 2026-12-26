@@ -1,0 +1,46 @@
+{
+  "6ac3f610-fd49-42de-a211-2e926d7bb780": [
+    {
+      "timestamp": "2026-12-26T06:44:21.193235+00:00",
+      "status_title": "Pesanan sedang dikemas penjual",
+      "location": "Toko Penjual",
+      "note": "Pembayaran terverifikasi. Paket sedang disiapkan dalam kondisi aman.",
+      "is_safe": true,
+      "updated_by": "patih"
+    },
+    {
+      "timestamp": "2026-12-26T06:45:12.508795+00:00",
+      "status_title": "Paket diserahkan ke kurir (JNt)",
+      "location": "Titik Penjemputan Kurir",
+      "note": "Resi: 454664. Barang dikemas rapi dan kondisi aman.",
+      "is_safe": true,
+      "updated_by": "patih"
+    },
+    {
+      "timestamp": "2026-12-26T06:46:06.821057+00:00",
+      "status_title": "Transit gudang / kurir lokal",
+      "location": "Gudang Sortir Lokal",
+      "note": "Paket tiba di titik transit dalam keadaan aman.",
+      "is_safe": true,
+      "updated_by": "patih"
+    },
+    {
+      "timestamp": "2026-12-26T06:50:22.076898+00:00",
+      "status_title": "Pesanan diterima pembeli",
+      "location": "Alamat Pembeli",
+      "note": "Pembeli mengonfirmasi barang telah tiba dalam kondisi aman.",
+      "is_safe": true,
+      "updated_by": "remi"
+    }
+  ],
+  "4e3ca8a8-aaac-421f-8e0d-43f4456fb8fb": [
+    {
+      "timestamp": "2026-12-26T06:44:35.072572+00:00",
+      "status_title": "Pesanan sedang dikemas penjual",
+      "location": "Toko Penjual",
+      "note": "Pembayaran terverifikasi. Paket sedang disiapkan dalam kondisi aman.",
+      "is_safe": true,
+      "updated_by": "patih"
+    }
+  ]
+}

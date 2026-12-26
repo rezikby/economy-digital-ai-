@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../shared/order_tracking_sheet.dart';
 import '../models/penjual_models.dart';
 import '../repositories/penjual_repository.dart';
 import '../widgets/penjual_state_widgets.dart';
@@ -678,13 +679,55 @@ class _PesananMasukScreenState extends State<PesananMasukScreen> {
                               child: const Text('Kirim'),
                             )
                           else if (order.status == 'shipped')
-                            const Text(
-                              'Menunggu pembeli',
-                              style: TextStyle(
-                                color: Color(0xFF7C3AED),
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
+                            OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: penjualPrimaryColor,
+                                visualDensity: VisualDensity.compact,
                               ),
+                              onPressed: () => showOrderTrackingSheet(
+                                context,
+                                orderId: order.id,
+                                productName: order.items.isNotEmpty
+                                    ? order.items
+                                        .map((e) => e.productName)
+                                        .join(', ')
+                                    : 'Pesanan #${order.id}',
+                                status: order.status,
+                                isSeller: true,
+                                courier: order.courier,
+                                trackingNumber: order.trackingNumber,
+                                shippingAddress: order.shippingAddress,
+                              ),
+                              icon: const Icon(
+                                Icons.local_shipping_outlined,
+                                size: 15,
+                              ),
+                              label: const Text('Update Lokasi'),
+                            )
+                          else if (order.status == 'completed')
+                            TextButton.icon(
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              onPressed: () => showOrderTrackingSheet(
+                                context,
+                                orderId: order.id,
+                                productName: order.items.isNotEmpty
+                                    ? order.items
+                                        .map((e) => e.productName)
+                                        .join(', ')
+                                    : 'Pesanan #${order.id}',
+                                status: order.status,
+                                isSeller: true,
+                                courier: order.courier,
+                                trackingNumber: order.trackingNumber,
+                                shippingAddress: order.shippingAddress,
+                              ),
+                              icon: const Icon(
+                                Icons.local_shipping_outlined,
+                                size: 15,
+                              ),
+                              label: const Text('Riwayat Kirim'),
                             )
                           else
                             const Text(

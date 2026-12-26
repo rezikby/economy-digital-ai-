@@ -24,6 +24,7 @@ from app.schemas.seller_schema import (
 )
 from pydantic import BaseModel, Field
 from app.services.seller_bank import get_seller_bank_account, save_seller_bank_account
+from app.services.shipment_tracking import add_tracking_event, get_order_tracking
 from app.services.seller_audit import record_seller_audit
 from app.services.seller_statistics import (
     aggregate_store_statistics,
@@ -567,6 +568,28 @@ def update_order_status(
 
     if not isinstance(updated_orders, list) or not updated_orders:
         raise HTTPException(status_code=404, detail="Pesanan tidak ditemukan")
+    if payload.status == "processing":
+        add_tracking_event(
+            order_id=order_id,
+            status_title="Pesanan sedang dikemas penjual",
+            location="Toko Penjual",
+            note="Pembayaran terverifikasi. Paket sedang disiapkan dalam kondisi aman.",
+            is_safe=True,
+            updated_by=current_user.name or "Penjual",
+        )
+    elif payload.status == "shipped":
+        courier_label = (payload.courier or "Kurir").strip()
+        resi_label = (payload.tracking_number or "-").strip()
+        add_tracking_event(
+            order_id=order_id,
+            status_title=f"Paket diserahkan ke kurir ({courier_label})",
+            location="Titik Penjemputan Kurir",
+            note=f"Resi: {resi_label}. Barang dikemas rapi dan kondisi aman.",
+            is_safe=True,
+            updated_by=current_user.name or "Penjual",
+        )
+    if False:
+        raise HTTPException(status_code=404, detail="Pesanan tidak ditemukan")
 
     record_seller_audit(
         access_token=current_user.access_token,
@@ -945,3 +968,70 @@ def update_my_bank_account(
         account_number=payload.account_number,
         account_holder=payload.account_holder,
     )
+
+
+class TrackingUpdatePayload(BaseModel):
+    status_title: str = Field(min_length=2, max_length=120)
+    location: str = Field(min_length=2, max_length=120)
+    note: str = Field(default="", max_length=300)
+    is_safe: bool = True
+
+
+@router.get("/orders/{order_id}/tracking")
+def get_seller_order_tracking(
+    order_id: str,
+    current_user: User = Depends(require_roles(UserRole.PENJUAL)),
+):
+    rows = supabase_request(
+        "GET",
+        "rest/v1/orders",
+        access_token=current_user.access_token,
+        params={
+            "select": "id,status,courier,tracking_number,shipping_address",
+            "id": f"eq.{order_id}",
+            "seller_id": f"eq.{current_user.id}",
+            "limit": "1",
+        },
+    )
+    if not isinstance(rows, list) or not rows:
+        raise HTTPException(status_code=404, detail="Pesanan tidak ditemukan.")
+    order = rows[0]
+    return {
+        "order_id": str(order.get("id")),
+        "status": normalize_order_status(order.get("status")),
+        "courier": order.get("courier"),
+        "tracking_number": order.get("tracking_number"),
+        "shipping_address": order.get("shipping_address"),
+        "events": get_order_tracking(order_id),
+    }
+
+
+@router.post("/orders/{order_id}/tracking", status_code=status.HTTP_201_CREATED)
+def add_seller_order_tracking(
+    order_id: str,
+    payload: TrackingUpdatePayload,
+    current_user: User = Depends(require_roles(UserRole.PENJUAL)),
+):
+    rows = supabase_request(
+        "GET",
+        "rest/v1/orders",
+        access_token=current_user.access_token,
+        params={
+            "select": "id,status",
+            "id": f"eq.{order_id}",
+            "seller_id": f"eq.{current_user.id}",
+            "limit": "1",
+        },
+    )
+    if not isinstance(rows, list) or not rows:
+        raise HTTPException(status_code=404, detail="Pesanan tidak ditemukan.")
+
+    event = add_tracking_event(
+        order_id=order_id,
+        status_title=payload.status_title,
+        location=payload.location,
+        note=payload.note,
+        is_safe=payload.is_safe,
+        updated_by=current_user.name or "Penjual",
+    )
+    return {"ok": True, "event": event, "events": get_order_tracking(order_id)}

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../pembeli/screens/dashboard_pembeli_screen.dart';
 import 'login_screen.dart';
 
 class RegisterScreen extends StatefulWidget {
@@ -34,6 +35,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   bool _loading = false;
   bool _isOtpStep = false;
   bool _resendingOtp = false;
+  OtpType _otpType = OtpType.signup;
   int _resendCooldown = 0;
   Timer? _cooldownTimer;
 
@@ -96,18 +98,28 @@ class _RegisterScreenState extends State<RegisterScreen> {
       if (!mounted) return;
 
       if (res.session == null) {
-        // Email verifikasi / OTP diperlukan
-        setState(() => _isOtpStep = true);
-        _startCooldown(60);
-        _showSnack(
-          'Kode OTP verifikasi telah dikirim ke $email. Cek kotak masuk atau folder spam.',
-        );
+        // Supabase meminta konfirmasi email signup (mengirim kode OTP signup)
+        setState(() {
+          _otpType = OtpType.signup;
+          _isOtpStep = true;
+        });
       } else {
-        _showSnack('Registrasi berhasil! Silakan masuk dengan akun Anda.');
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (_) => const LoginScreen()),
+        // Jika auto-confirm aktif di Supabase, tetap kirim kode OTP login ke email
+        await Supabase.instance.client.auth.signOut();
+        await Supabase.instance.client.auth.signInWithOtp(
+          email: email,
+          shouldCreateUser: false,
         );
+        if (!mounted) return;
+        setState(() {
+          _otpType = OtpType.email;
+          _isOtpStep = true;
+        });
       }
+      _startCooldown(60);
+      _showSnack(
+        'Kode verifikasi telah dikirim ke $email. Cek kotak masuk atau folder spam.',
+      );
     } on AuthException catch (e) {
       _showSnack(e.message, isError: true);
     } catch (_) {
@@ -124,17 +136,25 @@ class _RegisterScreenState extends State<RegisterScreen> {
     try {
       final email = _emailController.text.trim();
       final code = _otpController.text.trim();
-      await Supabase.instance.client.auth.verifyOTP(
+      final verifyRes = await Supabase.instance.client.auth.verifyOTP(
         email: email,
         token: code,
-        type: OtpType.signup,
+        type: _otpType,
       );
 
       if (!mounted) return;
-      _showSnack('Email berhasil diverifikasi! Silakan masuk ke akun Anda.');
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const LoginScreen()),
-      );
+      if (verifyRes.session != null) {
+        _showSnack('Verifikasi berhasil! Selamat datang di Nusaniaga.');
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(builder: (_) => const DashboardPembeliScreen()),
+          (route) => false,
+        );
+      } else {
+        _showSnack('Email berhasil diverifikasi! Silakan masuk.');
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(builder: (_) => const LoginScreen()),
+        );
+      }
     } on AuthException catch (e) {
       _showSnack('Verifikasi OTP gagal: ${e.message}', isError: true);
     } catch (_) {
@@ -149,10 +169,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
     setState(() => _resendingOtp = true);
     try {
-      await Supabase.instance.client.auth.resend(
-        type: OtpType.signup,
-        email: _emailController.text.trim(),
-      );
+      final email = _emailController.text.trim();
+      if (_otpType == OtpType.signup) {
+        await Supabase.instance.client.auth.resend(
+          type: OtpType.signup,
+          email: email,
+        );
+      } else {
+        await Supabase.instance.client.auth.signInWithOtp(
+          email: email,
+          shouldCreateUser: false,
+        );
+      }
       if (!mounted) return;
       _startCooldown(60);
       _showSnack('Kode OTP baru telah dikirim ulang ke email Anda.');
@@ -369,7 +397,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         color: Colors.white,
                       ),
                     )
-                  : const Text('Daftar & Kirim Kode OTP'),
+                  : const Text('Daftar'),
             ),
           ),
           const SizedBox(height: 18),
@@ -512,7 +540,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         color: Colors.white,
                       ),
                     )
-                  : const Text('Verifikasi & Aktifkan Akun'),
+                  : const Text('Verifikasi & Masuk'),
             ),
           ),
           const SizedBox(height: 14),
