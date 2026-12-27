@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/utils/saved_location_loader.dart';
+import '../../shared/use_current_location_button.dart';
+
 class AjukanPenjualScreen extends StatefulWidget {
   const AjukanPenjualScreen({super.key});
 
@@ -15,6 +18,9 @@ class _AjukanPenjualScreenState extends State<AjukanPenjualScreen> {
   final _noHpCtrl = TextEditingController();
   final _deskripsiCtrl = TextEditingController();
 
+  double? _latitude;
+  double? _longitude;
+  DateTime? _locationUpdatedAt;
   String _kategori = 'UMKM';
   bool _isLoading = false;
 
@@ -26,6 +32,28 @@ class _AjukanPenjualScreenState extends State<AjukanPenjualScreen> {
     'Perdagangan',
     'Lainnya',
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _prefillSavedLocation();
+  }
+
+  Future<void> _prefillSavedLocation() async {
+    final saved = await loadSavedProfileLocation();
+    if (!mounted) return;
+    setState(() {
+      if (_alamatCtrl.text.trim().isEmpty && saved.address.isNotEmpty) {
+        _alamatCtrl.text = saved.address;
+      }
+      if (_noHpCtrl.text.trim().isEmpty && saved.phone.isNotEmpty) {
+        _noHpCtrl.text = saved.phone;
+      }
+      _latitude ??= saved.latitude;
+      _longitude ??= saved.longitude;
+      _locationUpdatedAt ??= saved.updatedAt;
+    });
+  }
 
   @override
   void dispose() {
@@ -49,7 +77,7 @@ class _AjukanPenjualScreenState extends State<AjukanPenjualScreen> {
 
     setState(() => _isLoading = true);
     try {
-      await _supabase.from('seller_applications').insert({
+      final basePayload = <String, dynamic>{
         'user_id': user.id,
         'business_name': _namaUsahaCtrl.text.trim(),
         'business_category': _kategori,
@@ -57,7 +85,26 @@ class _AjukanPenjualScreenState extends State<AjukanPenjualScreen> {
         'phone': _noHpCtrl.text.trim(),
         'description': _deskripsiCtrl.text.trim(),
         'status': 'PENDING',
-      });
+      };
+      final fullPayload = <String, dynamic>{
+        ...basePayload,
+        if (_latitude != null && _longitude != null) ...{
+          'latitude': _latitude,
+          'longitude': _longitude,
+          'location_updated_at': (_locationUpdatedAt ?? DateTime.now())
+              .toUtc()
+              .toIso8601String(),
+        },
+      };
+      try {
+        await _supabase.from('seller_applications').insert(fullPayload);
+      } on PostgrestException catch (e) {
+        if (e.code == '42703' || e.code == 'PGRST204') {
+          await _supabase.from('seller_applications').insert(basePayload);
+        } else {
+          rethrow;
+        }
+      }
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -111,11 +158,37 @@ class _AjukanPenjualScreenState extends State<AjukanPenjualScreen> {
           const SizedBox(height: 12),
           TextField(
             controller: _alamatCtrl,
+            maxLines: 2,
             decoration: const InputDecoration(
               labelText: 'Alamat Usaha',
               border: OutlineInputBorder(),
             ),
           ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: UseCurrentLocationButton(
+              onLocationPicked: (loc) {
+                setState(() {
+                  _alamatCtrl.text = loc.address;
+                  _latitude = loc.latitude;
+                  _longitude = loc.longitude;
+                  _locationUpdatedAt = loc.updatedAt;
+                });
+              },
+            ),
+          ),
+          if (_latitude != null && _longitude != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              [
+                'Koordinat: ${_latitude!.toStringAsFixed(6)}, ${_longitude!.toStringAsFixed(6)}',
+                if (_locationUpdatedAt != null)
+                  'Diperbarui ${formatLocationTimestamp(_locationUpdatedAt!)}',
+              ].join(' • '),
+              style: const TextStyle(fontSize: 11.5, color: Color(0xFF059669)),
+            ),
+          ],
           const SizedBox(height: 12),
           TextField(
             controller: _noHpCtrl,

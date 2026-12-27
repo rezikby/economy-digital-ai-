@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../core/utils/saved_location_loader.dart';
+import '../../shared/use_current_location_button.dart';
 import '../repositories/pembeli_repository.dart';
 import 'pesanan_saya_screen.dart';
 
@@ -68,57 +70,112 @@ class _PenawaranMasukScreenState extends State<PenawaranMasukScreen> {
   }
 
   Future<void> _acceptOffer(BuyerIncomingOffer offer) async {
-    final addressCtrl = TextEditingController(
-      text: offer.requestLocation ?? '',
-    );
+    final savedLoc = await loadSavedProfileLocation();
+    if (!mounted) return;
+    final initialAddress =
+        (offer.requestLocation != null &&
+            offer.requestLocation!.trim().isNotEmpty)
+        ? offer.requestLocation!.trim()
+        : savedLoc.address;
+    final addressCtrl = TextEditingController(text: initialAddress);
     final notesCtrl = TextEditingController();
+    double? shippingLat = savedLoc.latitude;
+    double? shippingLng = savedLoc.longitude;
+    DateTime? shippingLocUpdatedAt = savedLoc.updatedAt;
+    String? dialogError;
 
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Terima Penawaran'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Produk: ${offer.requestProductName ?? 'Penawaran Penjual'}',
-              style: const TextStyle(fontWeight: FontWeight.w600),
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Terima Penawaran'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Produk: ${offer.requestProductName ?? 'Penawaran Penjual'}',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Total: Rp ${_formatRupiah(offer.offeredPrice * offer.offeredQuantity)} '
+                  '(${offer.offeredQuantity} × Rp ${_formatRupiah(offer.offeredPrice)})',
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: addressCtrl,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'Alamat Pengiriman',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    UseCurrentLocationButton(
+                      compact: true,
+                      onLocationPicked: (loc) {
+                        setDialogState(() {
+                          addressCtrl.text = loc.address;
+                          shippingLat = loc.latitude;
+                          shippingLng = loc.longitude;
+                          shippingLocUpdatedAt = loc.updatedAt;
+                          dialogError = null;
+                        });
+                      },
+                      onError: (err) {
+                        setDialogState(() => dialogError = err.message);
+                      },
+                    ),
+                    if (shippingLat != null && shippingLng != null)
+                      Text(
+                        '${shippingLat!.toStringAsFixed(4)}, ${shippingLng!.toStringAsFixed(4)}',
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: Color(0xFF059669),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                  ],
+                ),
+                if (dialogError != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    dialogError!,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFFB91C1C),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 10),
+                TextField(
+                  controller: notesCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Catatan (opsional)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 4),
-            Text(
-              'Total: Rp ${_formatRupiah(offer.offeredPrice * offer.offeredQuantity)} '
-              '(${offer.offeredQuantity} × Rp ${_formatRupiah(offer.offeredPrice)})',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Batal'),
             ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: addressCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Alamat Pengiriman',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: notesCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Catatan (opsional)',
-                border: OutlineInputBorder(),
-              ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: _primary),
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Terima & Buat Pesanan'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: _primary),
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Terima & Buat Pesanan'),
-          ),
-        ],
       ),
     );
 
@@ -134,6 +191,9 @@ class _PenawaranMasukScreenState extends State<PenawaranMasukScreen> {
       await _repository.acceptOffer(
         offerId: offer.id,
         shippingAddress: address,
+        shippingLatitude: shippingLat,
+        shippingLongitude: shippingLng,
+        shippingLocationUpdatedAt: shippingLocUpdatedAt,
         notes: notes,
       );
       if (!mounted) return;

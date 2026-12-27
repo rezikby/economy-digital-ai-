@@ -172,6 +172,13 @@ class _PesananMasukScreenState extends State<PesananMasukScreen> {
                 label: 'Alamat Kirim',
                 value: order.shippingAddress ?? '-',
               ),
+              if (order.shippingLatitude != null &&
+                  order.shippingLongitude != null)
+                _DetailRow(
+                  label: 'Titik GPS',
+                  value:
+                      '${order.shippingLatitude!.toStringAsFixed(6)}, ${order.shippingLongitude!.toStringAsFixed(6)}',
+                ),
               if (order.cleanNotes.isNotEmpty)
                 _DetailRow(label: 'Catatan', value: order.cleanNotes),
               if (order.paymentProofUrl != null) ...[

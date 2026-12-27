@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/utils/saved_location_loader.dart';
 import '../../shared/ai_chat_sheet.dart';
 import '../../shared/complaint_widgets.dart';
 import '../../shared/customer_service_screen.dart';
@@ -214,17 +215,21 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
         final isSeller = profile?['is_seller'] == true;
 
         if (_selectedTab == 3) {
-          final defaultAddress =
-              (_supabase.auth.currentUser?.userMetadata?['default_address'] ??
-                      '')
-                  .toString();
+          final savedLocation = savedLocationFromMaps(
+            profile: profile,
+            metadata: _supabase.auth.currentUser?.userMetadata,
+          );
           return UserProfileView(
+            userId: _supabase.auth.currentUser?.id,
             roleLabel: isSeller ? 'Pembeli • Penjual' : 'Pembeli',
             displayName: fullName,
             email: email,
             avatarUrl: profile?['avatar_url']?.toString(),
             phone: phone,
-            defaultAddress: defaultAddress,
+            defaultAddress: savedLocation.address,
+            latitude: savedLocation.latitude,
+            longitude: savedLocation.longitude,
+            locationUpdatedAt: savedLocation.updatedAt,
             showDefaultAddress: true,
             accountStatus: accountStatus,
             accentColor: _primary,

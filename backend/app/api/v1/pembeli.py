@@ -1,8 +1,9 @@
 from datetime import datetime, timezone
+import math
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.api.deps import require_roles
 from app.core.security import UserRole
@@ -26,7 +27,8 @@ _BUYER_ROLES = (UserRole.PEMBELI, UserRole.PENJUAL)
 
 _ORDER_SELECT_FULL = (
     "id,buyer_id,seller_id,business_id,buyer_name,status,total,total_amount,"
-    "product_id,product_name,quantity,unit_price,shipping_address,notes,"
+    "product_id,product_name,quantity,unit_price,shipping_address,"
+    "shipping_latitude,shipping_longitude,shipping_location_updated_at,notes,"
     "courier,tracking_number,cancel_reason,created_at,updated_at"
 )
 _ORDER_SELECT_CORE = (
@@ -43,10 +45,30 @@ _STATUS_FILTER_DB_VALUES: dict[str, str] = {
 }
 
 
+def _validate_coord_pair(
+    latitude: float | None,
+    longitude: float | None,
+) -> None:
+    if (latitude is None) != (longitude is None):
+        raise ValueError("Latitude dan longitude harus diisi bersamaan.")
+    if latitude is not None and not math.isfinite(latitude):
+        raise ValueError("Latitude tidak valid.")
+    if longitude is not None and not math.isfinite(longitude):
+        raise ValueError("Longitude tidak valid.")
+
+
 class AcceptOfferRequest(BaseModel):
     shipping_address: str = Field(default="", max_length=300)
+    shipping_latitude: float | None = Field(default=None, ge=-90, le=90)
+    shipping_longitude: float | None = Field(default=None, ge=-180, le=180)
+    shipping_location_updated_at: datetime | None = None
     phone: str = Field(default="", max_length=30)
     notes: str = Field(default="", max_length=300)
+
+    @model_validator(mode="after")
+    def validate_coordinates(self) -> "AcceptOfferRequest":
+        _validate_coord_pair(self.shipping_latitude, self.shipping_longitude)
+        return self
 
 
 class CancelOrderRequest(BaseModel):
@@ -61,8 +83,16 @@ class CreateDirectOrderRequest(BaseModel):
     product_id: str = Field(min_length=1, max_length=120)
     quantity: int = Field(ge=1, le=10000)
     shipping_address: str = Field(min_length=1, max_length=300)
+    shipping_latitude: float | None = Field(default=None, ge=-90, le=90)
+    shipping_longitude: float | None = Field(default=None, ge=-180, le=180)
+    shipping_location_updated_at: datetime | None = None
     phone: str = Field(default="", max_length=30)
     notes: str = Field(default="", max_length=300)
+
+    @model_validator(mode="after")
+    def validate_coordinates(self) -> "CreateDirectOrderRequest":
+        _validate_coord_pair(self.shipping_latitude, self.shipping_longitude)
+        return self
 
 
 def _is_missing_column_error(exc: SupabaseAPIError) -> bool:
@@ -461,6 +491,12 @@ def accept_buyer_offer(
         "shipping_address": shipping_address,
         "notes": payload.notes.strip() or offer.get("message") or "",
     }
+    if payload.shipping_latitude is not None and payload.shipping_longitude is not None:
+        order_payload_full["shipping_latitude"] = payload.shipping_latitude
+        order_payload_full["shipping_longitude"] = payload.shipping_longitude
+        order_payload_full["shipping_location_updated_at"] = (
+            payload.shipping_location_updated_at or datetime.now(timezone.utc)
+        ).isoformat()
     if business_id is not None:
         order_payload_full["business_id"] = business_id
     if public_offer_id is not None:
@@ -468,12 +504,32 @@ def accept_buyer_offer(
 
     created_order: dict[str, Any] | None = None
     try:
-        created = supabase_service_request(
-            "POST",
-            "rest/v1/orders",
-            payload=order_payload_full,
-            prefer="return=representation",
-        )
+        try:
+            created = supabase_service_request(
+                "POST",
+                "rest/v1/orders",
+                payload=order_payload_full,
+                prefer="return=representation",
+            )
+        except SupabaseAPIError as exc:
+            if not _is_missing_column_error(exc):
+                raise
+            fallback_payload = {
+                k: v
+                for k, v in order_payload_full.items()
+                if k
+                not in {
+                    "shipping_latitude",
+                    "shipping_longitude",
+                    "shipping_location_updated_at",
+                }
+            }
+            created = supabase_service_request(
+                "POST",
+                "rest/v1/orders",
+                payload=fallback_payload,
+                prefer="return=representation",
+            )
         if isinstance(created, list) and created:
             created_order = created[0]
     except SupabaseAPIError as exc:
@@ -636,17 +692,35 @@ def create_direct_buyer_order(
         "shipping_address": shipping_address,
         "notes": payload.notes.strip(),
     }
+    if payload.shipping_latitude is not None and payload.shipping_longitude is not None:
+        order_payload_full["shipping_latitude"] = payload.shipping_latitude
+        order_payload_full["shipping_longitude"] = payload.shipping_longitude
+        order_payload_full["shipping_location_updated_at"] = (
+            payload.shipping_location_updated_at or datetime.now(timezone.utc)
+        ).isoformat()
     if business_id is not None:
         order_payload_full["business_id"] = str(business_id)
     if offer_id is not None:
         order_payload_full["offer_id"] = offer_id
 
+    order_payload_without_coords = {
+        k: v
+        for k, v in order_payload_full.items()
+        if k
+        not in {
+            "shipping_latitude",
+            "shipping_longitude",
+            "shipping_location_updated_at",
+        }
+    }
+
     created = None
     last_error: SupabaseAPIError | None = None
     candidates = [
         order_payload_full,
+        order_payload_without_coords,
         {
-            **order_payload_full,
+            **order_payload_without_coords,
             "status": "pending",
         },
         {
@@ -937,16 +1011,33 @@ def get_buyer_order_tracking(
     order_id: str,
     current_user: User = Depends(require_roles(*_BUYER_ROLES)),
 ):
-    rows = supabase_service_request(
-        "GET",
-        "rest/v1/orders",
-        params={
-            "select": "id,status,courier,tracking_number,shipping_address",
-            "id": f"eq.{order_id}",
-            "buyer_id": f"eq.{current_user.id}",
-            "limit": "1",
-        },
-    )
+    try:
+        rows = supabase_service_request(
+            "GET",
+            "rest/v1/orders",
+            params={
+                "select": (
+                    "id,status,courier,tracking_number,shipping_address,"
+                    "shipping_latitude,shipping_longitude"
+                ),
+                "id": f"eq.{order_id}",
+                "buyer_id": f"eq.{current_user.id}",
+                "limit": "1",
+            },
+        )
+    except SupabaseAPIError as exc:
+        if not _is_missing_column_error(exc):
+            raise
+        rows = supabase_service_request(
+            "GET",
+            "rest/v1/orders",
+            params={
+                "select": "id,status,courier,tracking_number,shipping_address",
+                "id": f"eq.{order_id}",
+                "buyer_id": f"eq.{current_user.id}",
+                "limit": "1",
+            },
+        )
     if not isinstance(rows, list) or not rows:
         raise HTTPException(status_code=404, detail="Pesanan tidak ditemukan.")
     order = rows[0]
@@ -956,6 +1047,8 @@ def get_buyer_order_tracking(
         "courier": order.get("courier"),
         "tracking_number": order.get("tracking_number"),
         "shipping_address": order.get("shipping_address"),
+        "shipping_latitude": order.get("shipping_latitude"),
+        "shipping_longitude": order.get("shipping_longitude"),
         "events": get_order_tracking(order_id),
     }
 

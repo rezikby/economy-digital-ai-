@@ -113,6 +113,9 @@ class SellerOrder {
     required this.items,
     this.buyerName,
     this.shippingAddress,
+    this.shippingLatitude,
+    this.shippingLongitude,
+    this.shippingLocationUpdatedAt,
     this.notes,
     this.courier,
     this.trackingNumber,
@@ -128,6 +131,9 @@ class SellerOrder {
   final String status;
   final int total;
   final String? shippingAddress;
+  final double? shippingLatitude;
+  final double? shippingLongitude;
+  final DateTime? shippingLocationUpdatedAt;
   final String? notes;
   final String? courier;
   final String? trackingNumber;
@@ -179,6 +185,15 @@ class SellerOrder {
       status: statusValue,
       total: totalValue.toInt(),
       shippingAddress: json['shipping_address'] as String?,
+      shippingLatitude: json['shipping_latitude'] is num
+          ? (json['shipping_latitude'] as num).toDouble()
+          : double.tryParse('${json['shipping_latitude'] ?? ''}'),
+      shippingLongitude: json['shipping_longitude'] is num
+          ? (json['shipping_longitude'] as num).toDouble()
+          : double.tryParse('${json['shipping_longitude'] ?? ''}'),
+      shippingLocationUpdatedAt: _parseDate(
+        json['shipping_location_updated_at'],
+      ),
       notes: json['notes'] as String?,
       courier: json['courier'] as String?,
       trackingNumber: json['tracking_number'] as String?,

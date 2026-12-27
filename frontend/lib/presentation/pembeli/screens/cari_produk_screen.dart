@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/utils/saved_location_loader.dart';
+import '../../shared/use_current_location_button.dart';
 import '../repositories/pembeli_repository.dart';
 import 'detail_produk_screen.dart';
 import 'pesanan_saya_screen.dart';
@@ -61,6 +63,15 @@ class _CariProdukScreenState extends State<CariProdukScreen>
       initialIndex: widget.initialTab,
     );
     _productsFuture = _loadProducts();
+    _prefillDefaultLocation();
+  }
+
+  Future<void> _prefillDefaultLocation() async {
+    final saved = await loadSavedProfileLocation();
+    if (!mounted) return;
+    if (saved.address.isNotEmpty && _lokasiCtrl.text.trim().isEmpty) {
+      _lokasiCtrl.text = saved.address;
+    }
   }
 
   @override
@@ -364,6 +375,20 @@ class _CariProdukScreenState extends State<CariProdukScreen>
                   ],
                 ),
               ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: UseCurrentLocationButton(
+                    compact: true,
+                    onLocationPicked: (loc) {
+                      setState(() {
+                        _searchCtrl.text = loc.shortLocation;
+                      });
+                    },
+                  ),
+                ),
+              ),
               SizedBox(
                 height: 44,
                 child: ListView.separated(
@@ -563,6 +588,18 @@ class _CariProdukScreenState extends State<CariProdukScreen>
                   border: OutlineInputBorder(),
                 ),
               ),
+              const SizedBox(height: 6),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: UseCurrentLocationButton(
+                  compact: true,
+                  onLocationPicked: (loc) {
+                    setState(() {
+                      _lokasiCtrl.text = loc.address;
+                    });
+                  },
+                ),
+              ),
               const SizedBox(height: 12),
               TextField(
                 controller: _anggaranCtrl,
@@ -634,8 +671,33 @@ class _DirectOrderSheetState extends State<_DirectOrderSheet> {
   final _addressCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
   final _notesCtrl = TextEditingController();
+  double? _shippingLatitude;
+  double? _shippingLongitude;
+  DateTime? _shippingLocationUpdatedAt;
   bool _isOrdering = false;
   String? _sheetError;
+
+  @override
+  void initState() {
+    super.initState();
+    _prefillSavedLocation();
+  }
+
+  Future<void> _prefillSavedLocation() async {
+    final saved = await loadSavedProfileLocation();
+    if (!mounted) return;
+    setState(() {
+      if (_addressCtrl.text.trim().isEmpty && saved.address.isNotEmpty) {
+        _addressCtrl.text = saved.address;
+      }
+      if (_phoneCtrl.text.trim().isEmpty && saved.phone.isNotEmpty) {
+        _phoneCtrl.text = saved.phone;
+      }
+      _shippingLatitude ??= saved.latitude;
+      _shippingLongitude ??= saved.longitude;
+      _shippingLocationUpdatedAt ??= saved.updatedAt;
+    });
+  }
 
   @override
   void dispose() {
@@ -670,6 +732,9 @@ class _DirectOrderSheetState extends State<_DirectOrderSheet> {
         productId: widget.productId,
         quantity: parsedQty,
         shippingAddress: _addressCtrl.text.trim(),
+        shippingLatitude: _shippingLatitude,
+        shippingLongitude: _shippingLongitude,
+        shippingLocationUpdatedAt: _shippingLocationUpdatedAt,
         phone: _phoneCtrl.text.trim(),
         notes: _notesCtrl.text.trim(),
       );
@@ -786,12 +851,48 @@ class _DirectOrderSheetState extends State<_DirectOrderSheet> {
             const SizedBox(height: 12),
             TextField(
               controller: _addressCtrl,
+              maxLines: 2,
               decoration: const InputDecoration(
                 labelText: 'Alamat Pengiriman',
                 border: OutlineInputBorder(),
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                UseCurrentLocationButton(
+                  compact: true,
+                  onLocationPicked: (loc) {
+                    setState(() {
+                      _addressCtrl.text = loc.address;
+                      _shippingLatitude = loc.latitude;
+                      _shippingLongitude = loc.longitude;
+                      _shippingLocationUpdatedAt = loc.updatedAt;
+                      _sheetError = null;
+                    });
+                  },
+                  onError: (err) {
+                    setState(() => _sheetError = err.message);
+                  },
+                ),
+                if (_shippingLatitude != null &&
+                    _shippingLongitude != null) ...[
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '${_shippingLatitude!.toStringAsFixed(4)}, ${_shippingLongitude!.toStringAsFixed(4)}',
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: Color(0xFF059669),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 10),
             TextField(
               controller: _phoneCtrl,
               keyboardType: TextInputType.phone,

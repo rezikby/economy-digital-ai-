@@ -29,6 +29,9 @@ class _FakePembeliRepository extends PembeliRepository {
     required String productId,
     required int quantity,
     required String shippingAddress,
+    double? shippingLatitude,
+    double? shippingLongitude,
+    DateTime? shippingLocationUpdatedAt,
     String phone = '',
     String notes = '',
   }) async {
@@ -92,10 +95,24 @@ void main() {
     await tester.tap(find.text('Beras Organik'));
     await tester.pumpAndSettle();
 
+    // Tapping a product now opens DetailProdukScreen; tap "Pesan Sekarang" to open checkout sheet
+    final orderBtn = find.text('Pesan Sekarang');
+    if (orderBtn.evaluate().isNotEmpty) {
+      await tester.tap(orderBtn);
+      await tester.pumpAndSettle();
+    }
+
     // Sheet fields: qty(0), address(1), phone(2), notes(3)
     final sheetFields = find.descendant(
       of: find.byType(BottomSheet),
       matching: find.byType(TextField),
+    );
+    expect(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text('Gunakan Lokasi Saat Ini'),
+      ),
+      findsOneWidget,
     );
     await tester.enterText(sheetFields.at(0), '2');
     await tester.enterText(sheetFields.at(1), 'Jl. Merdeka No. 1');

@@ -1,5 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../core/utils/location_helper.dart';
+import '../../core/utils/profile_photo_validator.dart';
+import '../../core/utils/saved_location_loader.dart';
+import 'use_current_location_button.dart';
 
 class UserProfileView extends StatefulWidget {
   const UserProfileView({
@@ -11,6 +17,9 @@ class UserProfileView extends StatefulWidget {
     this.avatarUrl,
     this.phone,
     this.defaultAddress,
+    this.latitude,
+    this.longitude,
+    this.locationUpdatedAt,
     this.showDefaultAddress = false,
     this.userId,
     this.canEdit = true,
@@ -18,6 +27,10 @@ class UserProfileView extends StatefulWidget {
     this.extraActions = const [],
     this.onProfileUpdated,
     this.onLogout,
+    this.locationHelper,
+    this.onPickAvatar,
+    this.onUploadAvatar,
+    this.onSaveProfile,
   });
 
   final String roleLabel;
@@ -27,6 +40,9 @@ class UserProfileView extends StatefulWidget {
   final String? avatarUrl;
   final String? phone;
   final String? defaultAddress;
+  final double? latitude;
+  final double? longitude;
+  final DateTime? locationUpdatedAt;
   final bool showDefaultAddress;
   final String? userId;
   final bool canEdit;
@@ -34,6 +50,14 @@ class UserProfileView extends StatefulWidget {
   final List<Widget> extraActions;
   final VoidCallback? onProfileUpdated;
   final Future<void> Function()? onLogout;
+  final LocationHelper? locationHelper;
+  final Future<ValidatedProfilePhoto?> Function()? onPickAvatar;
+  final Future<String> Function(ValidatedProfilePhoto photo)? onUploadAvatar;
+  final Future<void> Function(
+    Map<String, dynamic> profileUpdates,
+    Map<String, dynamic> metadataUpdates,
+  )?
+  onSaveProfile;
 
   @override
   State<UserProfileView> createState() => _UserProfileViewState();
@@ -49,6 +73,11 @@ class _UserProfileViewState extends State<UserProfileView> {
   late final TextEditingController _nameCtrl;
   late final TextEditingController _phoneCtrl;
   late final TextEditingController _addressCtrl;
+  double? _latitude;
+  double? _longitude;
+  DateTime? _locationUpdatedAt;
+  ValidatedProfilePhoto? _pendingPhoto;
+  String? _photoError;
   bool _isSaving = false;
 
   @override
@@ -57,6 +86,9 @@ class _UserProfileViewState extends State<UserProfileView> {
     _nameCtrl = TextEditingController(text: widget.displayName);
     _phoneCtrl = TextEditingController(text: widget.phone ?? '');
     _addressCtrl = TextEditingController(text: widget.defaultAddress ?? '');
+    _latitude = widget.latitude;
+    _longitude = widget.longitude;
+    _locationUpdatedAt = widget.locationUpdatedAt;
   }
 
   @override
@@ -71,6 +103,14 @@ class _UserProfileViewState extends State<UserProfileView> {
     if (oldWidget.defaultAddress != widget.defaultAddress && !_isSaving) {
       _addressCtrl.text = widget.defaultAddress ?? '';
     }
+    if (!_isSaving &&
+        (oldWidget.latitude != widget.latitude ||
+            oldWidget.longitude != widget.longitude ||
+            oldWidget.locationUpdatedAt != widget.locationUpdatedAt)) {
+      _latitude = widget.latitude;
+      _longitude = widget.longitude;
+      _locationUpdatedAt = widget.locationUpdatedAt;
+    }
   }
 
   @override
@@ -81,42 +121,177 @@ class _UserProfileViewState extends State<UserProfileView> {
     super.dispose();
   }
 
+  Future<void> _pickAvatarFromGallery() async {
+    if (_isSaving) return;
+    try {
+      ValidatedProfilePhoto? validated;
+      if (widget.onPickAvatar != null) {
+        validated = await widget.onPickAvatar!();
+      } else {
+        final picked = await ImagePicker().pickImage(
+          source: ImageSource.gallery,
+          maxWidth: 1024,
+          imageQuality: 85,
+        );
+        if (picked == null) return;
+        final bytes = await picked.readAsBytes();
+        validated = validateProfilePhoto(
+          bytes: bytes,
+          fileName: picked.name,
+          mimeType: picked.mimeType,
+        );
+      }
+      if (validated == null || !mounted) return;
+      setState(() {
+        _pendingPhoto = validated;
+        _photoError = null;
+      });
+    } on ProfilePhotoValidationException catch (e) {
+      if (!mounted) return;
+      setState(() => _photoError = e.message);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message)),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      final message = 'Gagal memilih foto profil: $e';
+      setState(() => _photoError = message);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+    }
+  }
+
+  Future<String> _uploadAvatarToStorage(
+    ValidatedProfilePhoto photo,
+    String userId,
+  ) async {
+    if (widget.onUploadAvatar != null) {
+      return widget.onUploadAvatar!(photo);
+    }
+    final client = Supabase.instance.client;
+    final objectPath = '$userId/avatar.${photo.extension}';
+    await client.storage.from('profile-avatars').uploadBinary(
+          objectPath,
+          photo.bytes,
+          fileOptions: FileOptions(
+            contentType: photo.contentType,
+            upsert: true,
+          ),
+        );
+    final publicUrl = client.storage
+        .from('profile-avatars')
+        .getPublicUrl(objectPath);
+    final version = DateTime.now().millisecondsSinceEpoch;
+    return '$publicUrl?v=$version';
+  }
+
+  void _onLocationPicked(LocationResult result) {
+    setState(() {
+      _addressCtrl.text = result.address;
+      _latitude = result.latitude;
+      _longitude = result.longitude;
+      _locationUpdatedAt = result.updatedAt.toLocal();
+    });
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      const SnackBar(
+        content: Text('Lokasi berhasil diisi. Tekan Simpan Perubahan.'),
+      ),
+    );
+  }
+
   Future<void> _saveProfile() async {
     final newName = _nameCtrl.text.trim();
     final newPhone = _phoneCtrl.text.trim();
+    final newAddress = _addressCtrl.text.trim();
     if (newName.length < 2) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Nama lengkap minimal 2 karakter.')),
       );
       return;
     }
+    if ((_latitude != null || _longitude != null) &&
+        !isValidCoordinates(_latitude, _longitude)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Koordinat lokasi tidak valid.')),
+      );
+      return;
+    }
 
-    final user = Supabase.instance.client.auth.currentUser;
-    if (user == null) return;
+    final useCustomSave = widget.onSaveProfile != null;
+    final user = useCustomSave ? null : Supabase.instance.client.auth.currentUser;
+    if (!useCustomSave && user == null) return;
 
     setState(() => _isSaving = true);
     try {
-      await Supabase.instance.client
-          .from('profiles')
-          .update({
-            'full_name': newName,
-            'phone': newPhone.isEmpty ? null : newPhone,
-          })
-          .eq('id', user.id);
-
-      if (widget.showDefaultAddress) {
-        await Supabase.instance.client.auth.updateUser(
-          UserAttributes(
-            data: {
-              'full_name': newName,
-              'phone': newPhone,
-              'default_address': _addressCtrl.text.trim(),
-            },
-          ),
+      String? uploadedAvatarUrl;
+      if (_pendingPhoto != null) {
+        uploadedAvatarUrl = await _uploadAvatarToStorage(
+          _pendingPhoto!,
+          widget.userId ?? user?.id ?? 'test-user',
         );
       }
 
+      final nowIso = DateTime.now().toUtc().toIso8601String();
+      final profileUpdates = <String, dynamic>{
+        'full_name': newName,
+        'phone': newPhone.isEmpty ? null : newPhone,
+        'updated_at': nowIso,
+        'avatar_url': ?uploadedAvatarUrl,
+        if (widget.showDefaultAddress) ...{
+          'default_address': newAddress.isEmpty ? null : newAddress,
+          'latitude': _latitude,
+          'longitude': _longitude,
+          'location_updated_at': _locationUpdatedAt?.toUtc().toIso8601String(),
+        },
+      };
+
+      final metadataUpdates = <String, dynamic>{
+        'full_name': newName,
+        'phone': newPhone,
+        'avatar_url': ?uploadedAvatarUrl,
+        if (widget.showDefaultAddress) ...{
+          'default_address': newAddress,
+          'latitude': _latitude,
+          'longitude': _longitude,
+          'location_updated_at': _locationUpdatedAt?.toUtc().toIso8601String(),
+        },
+      };
+
+      if (useCustomSave) {
+        await widget.onSaveProfile!(profileUpdates, metadataUpdates);
+      } else {
+        final client = Supabase.instance.client;
+        try {
+          await client
+              .from('profiles')
+              .update(profileUpdates)
+              .eq('id', user!.id);
+        } on PostgrestException catch (e) {
+          // Fallback jika migrasi kolom lokasi belum dijalankan di Supabase
+          if (e.code == '42703' || e.code == 'PGRST204') {
+            final coreUpdates = <String, dynamic>{
+              'full_name': newName,
+              'phone': newPhone.isEmpty ? null : newPhone,
+              'avatar_url': ?uploadedAvatarUrl,
+            };
+            await client
+                .from('profiles')
+                .update(coreUpdates)
+                .eq('id', user!.id);
+          } else {
+            rethrow;
+          }
+        }
+
+        await client.auth.updateUser(UserAttributes(data: metadataUpdates));
+      }
+
       if (!mounted) return;
+      setState(() {
+        _pendingPhoto = null;
+        _photoError = null;
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Profil berhasil diperbarui.')),
       );
@@ -132,32 +307,128 @@ class _UserProfileViewState extends State<UserProfileView> {
   }
 
   Widget _buildDefaultAvatar() {
-    final hasPhoto =
+    final hasRemotePhoto =
         widget.avatarUrl != null && widget.avatarUrl!.trim().isNotEmpty;
-    return Container(
-      width: 84,
-      height: 84,
-      decoration: BoxDecoration(
-        color: const Color(0xFFE5E7EB),
-        shape: BoxShape.circle,
-        border: Border.all(color: const Color(0xFFD1D5DB), width: 2),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: hasPhoto
-          ? Image.network(
-              widget.avatarUrl!.trim(),
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => const Icon(
-                Icons.person_rounded,
-                size: 46,
-                color: Color(0xFF6B7280),
+    final hasPendingPhoto = _pendingPhoto != null;
+
+    return Column(
+      children: [
+        Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Container(
+              width: 92,
+              height: 92,
+              decoration: BoxDecoration(
+                color: const Color(0xFFE5E7EB),
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: hasPendingPhoto
+                      ? widget.accentColor
+                      : const Color(0xFFD1D5DB),
+                  width: hasPendingPhoto ? 2.5 : 2,
+                ),
               ),
-            )
-          : const Icon(
-              Icons.person_rounded,
-              size: 46,
-              color: Color(0xFF6B7280),
+              clipBehavior: Clip.antiAlias,
+              child: hasPendingPhoto
+                  ? Image.memory(
+                      _pendingPhoto!.bytes,
+                      fit: BoxFit.cover,
+                    )
+                  : hasRemotePhoto
+                  ? Image.network(
+                      widget.avatarUrl!.trim(),
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => const Icon(
+                        Icons.person_rounded,
+                        size: 46,
+                        color: Color(0xFF6B7280),
+                      ),
+                    )
+                  : const Icon(
+                      Icons.person_rounded,
+                      size: 46,
+                      color: Color(0xFF6B7280),
+                    ),
             ),
+            if (widget.canEdit)
+              Positioned(
+                right: -2,
+                bottom: -2,
+                child: Material(
+                  color: widget.accentColor,
+                  shape: const CircleBorder(),
+                  elevation: 2,
+                  child: InkWell(
+                    key: const Key('profile_photo_camera_button'),
+                    customBorder: const CircleBorder(),
+                    onTap: _isSaving ? null : _pickAvatarFromGallery,
+                    child: const Padding(
+                      padding: EdgeInsets.all(7),
+                      child: Icon(
+                        Icons.camera_alt_rounded,
+                        size: 16,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        if (hasPendingPhoto) ...[
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: const Color(0xFFEFF6FF),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: const Color(0xFFBFDBFE)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.visibility_outlined,
+                  size: 13,
+                  color: Color(0xFF2563EB),
+                ),
+                const SizedBox(width: 4),
+                const Text(
+                  'Preview foto baru (belum disimpan)',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: Color(0xFF1D4ED8),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                InkWell(
+                  onTap: _isSaving
+                      ? null
+                      : () => setState(() => _pendingPhoto = null),
+                  child: const Icon(
+                    Icons.close_rounded,
+                    size: 14,
+                    color: Color(0xFF1D4ED8),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+        if (_photoError != null) ...[
+          const SizedBox(height: 6),
+          Text(
+            _photoError!,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 12,
+              color: Color(0xFFB91C1C),
+            ),
+          ),
+        ],
+      ],
     );
   }
 
@@ -268,6 +539,67 @@ class _UserProfileViewState extends State<UserProfileView> {
                           icon: Icons.location_on_outlined,
                           maxLines: 2,
                         ),
+                        const SizedBox(height: 8),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: UseCurrentLocationButton(
+                            helper: widget.locationHelper,
+                            onLocationPicked: _onLocationPicked,
+                          ),
+                        ),
+                        if (_latitude != null && _longitude != null) ...[
+                          const SizedBox(height: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF8FAFC),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: _border),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.gps_fixed_rounded,
+                                  size: 15,
+                                  color: Color(0xFF059669),
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    [
+                                      'Koordinat: ${_latitude!.toStringAsFixed(6)}, ${_longitude!.toStringAsFixed(6)}',
+                                      if (_locationUpdatedAt != null)
+                                        'Diperbarui ${formatLocationTimestamp(_locationUpdatedAt!)}',
+                                    ].join(' • '),
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      color: _muted,
+                                    ),
+                                  ),
+                                ),
+                                IconButton(
+                                  tooltip: 'Hapus koordinat',
+                                  visualDensity: VisualDensity.compact,
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(),
+                                  icon: const Icon(
+                                    Icons.close_rounded,
+                                    size: 16,
+                                    color: _muted,
+                                  ),
+                                  onPressed: () => setState(() {
+                                    _latitude = null;
+                                    _longitude = null;
+                                    _locationUpdatedAt = null;
+                                  }),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ],
                       const SizedBox(height: 14),
                       const Divider(color: _border, height: 1),

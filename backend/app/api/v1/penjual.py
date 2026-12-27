@@ -53,7 +53,8 @@ _PRODUCT_OPTIONAL_FIELDS = {
 
 _ORDER_SELECT_FULL = (
     "id,buyer_id,seller_id,business_id,buyer_name,status,total,total_amount,"
-    "product_id,product_name,quantity,unit_price,shipping_address,notes,"
+    "product_id,product_name,quantity,unit_price,shipping_address,"
+    "shipping_latitude,shipping_longitude,shipping_location_updated_at,notes,"
     "courier,tracking_number,cancel_reason,created_at,updated_at"
 )
 _ORDER_SELECT_CORE = (
@@ -982,17 +983,35 @@ def get_seller_order_tracking(
     order_id: str,
     current_user: User = Depends(require_roles(UserRole.PENJUAL)),
 ):
-    rows = supabase_request(
-        "GET",
-        "rest/v1/orders",
-        access_token=current_user.access_token,
-        params={
-            "select": "id,status,courier,tracking_number,shipping_address",
-            "id": f"eq.{order_id}",
-            "seller_id": f"eq.{current_user.id}",
-            "limit": "1",
-        },
-    )
+    try:
+        rows = supabase_request(
+            "GET",
+            "rest/v1/orders",
+            access_token=current_user.access_token,
+            params={
+                "select": (
+                    "id,status,courier,tracking_number,shipping_address,"
+                    "shipping_latitude,shipping_longitude"
+                ),
+                "id": f"eq.{order_id}",
+                "seller_id": f"eq.{current_user.id}",
+                "limit": "1",
+            },
+        )
+    except SupabaseAPIError as exc:
+        if not _is_missing_column_error(exc):
+            raise
+        rows = supabase_request(
+            "GET",
+            "rest/v1/orders",
+            access_token=current_user.access_token,
+            params={
+                "select": "id,status,courier,tracking_number,shipping_address",
+                "id": f"eq.{order_id}",
+                "seller_id": f"eq.{current_user.id}",
+                "limit": "1",
+            },
+        )
     if not isinstance(rows, list) or not rows:
         raise HTTPException(status_code=404, detail="Pesanan tidak ditemukan.")
     order = rows[0]
@@ -1002,6 +1021,8 @@ def get_seller_order_tracking(
         "courier": order.get("courier"),
         "tracking_number": order.get("tracking_number"),
         "shipping_address": order.get("shipping_address"),
+        "shipping_latitude": order.get("shipping_latitude"),
+        "shipping_longitude": order.get("shipping_longitude"),
         "events": get_order_tracking(order_id),
     }
 

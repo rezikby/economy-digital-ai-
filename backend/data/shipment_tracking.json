@@ -51,6 +51,14 @@
       "note": "Resi: JNE123456. Barang dikemas rapi dan kondisi aman.",
       "is_safe": true,
       "updated_by": "Toko Maju"
+    },
+    {
+      "timestamp": "2026-12-27T08:53:14.768974+00:00",
+      "status_title": "Paket diserahkan ke kurir (JNE)",
+      "location": "Titik Penjemputan Kurir",
+      "note": "Resi: JNE123456. Barang dikemas rapi dan kondisi aman.",
+      "is_safe": true,
+      "updated_by": "Toko Maju"
     }
   ],
   "ef2289c1-c77a-450b-950f-e2b897b71808": [

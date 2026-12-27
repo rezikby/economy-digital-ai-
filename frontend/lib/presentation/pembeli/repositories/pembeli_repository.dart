@@ -131,6 +131,9 @@ class BuyerOrder {
     required this.items,
     this.rawStatus = '',
     this.shippingAddress,
+    this.shippingLatitude,
+    this.shippingLongitude,
+    this.shippingLocationUpdatedAt,
     this.notes,
     this.courier,
     this.trackingNumber,
@@ -146,6 +149,9 @@ class BuyerOrder {
 
   bool get isPaid => rawStatus.toUpperCase() == 'PAID';
   final String? shippingAddress;
+  final double? shippingLatitude;
+  final double? shippingLongitude;
+  final DateTime? shippingLocationUpdatedAt;
   final String? notes;
   final String? courier;
   final String? trackingNumber;
@@ -157,6 +163,12 @@ class BuyerOrder {
       if (raw is num) return raw.toInt();
       if (raw is String) return num.tryParse(raw)?.toInt() ?? fallback;
       return fallback;
+    }
+
+    double? parseDouble(Object? raw) {
+      if (raw is num) return raw.toDouble();
+      if (raw is String) return double.tryParse(raw);
+      return null;
     }
 
     final rawItems = json['items'];
@@ -174,6 +186,13 @@ class BuyerOrder {
       total: parseInt(json['total'] ?? json['total_amount']),
       items: items,
       shippingAddress: json['shipping_address']?.toString(),
+      shippingLatitude: parseDouble(json['shipping_latitude']),
+      shippingLongitude: parseDouble(json['shipping_longitude']),
+      shippingLocationUpdatedAt: json['shipping_location_updated_at'] is String
+          ? DateTime.tryParse(
+              json['shipping_location_updated_at'] as String,
+            )?.toLocal()
+          : null,
       notes: json['notes']?.toString(),
       courier: json['courier']?.toString(),
       trackingNumber: json['tracking_number']?.toString(),
@@ -229,6 +248,9 @@ class PembeliRepository {
   Future<void> acceptOffer({
     required String offerId,
     required String shippingAddress,
+    double? shippingLatitude,
+    double? shippingLongitude,
+    DateTime? shippingLocationUpdatedAt,
     String notes = '',
   }) async {
     final uri = Uri.parse(
@@ -239,6 +261,14 @@ class PembeliRepository {
       uri,
       body: {
         'shipping_address': shippingAddress.trim(),
+        if (shippingLatitude != null && shippingLongitude != null) ...{
+          'shipping_latitude': shippingLatitude,
+          'shipping_longitude': shippingLongitude,
+          if (shippingLocationUpdatedAt != null)
+            'shipping_location_updated_at': shippingLocationUpdatedAt
+                .toUtc()
+                .toIso8601String(),
+        },
         'notes': notes.trim(),
       },
     );
@@ -270,6 +300,9 @@ class PembeliRepository {
     required String productId,
     required int quantity,
     required String shippingAddress,
+    double? shippingLatitude,
+    double? shippingLongitude,
+    DateTime? shippingLocationUpdatedAt,
     String phone = '',
     String notes = '',
   }) async {
@@ -281,6 +314,14 @@ class PembeliRepository {
         'product_id': productId,
         'quantity': quantity,
         'shipping_address': shippingAddress.trim(),
+        if (shippingLatitude != null && shippingLongitude != null) ...{
+          'shipping_latitude': shippingLatitude,
+          'shipping_longitude': shippingLongitude,
+          if (shippingLocationUpdatedAt != null)
+            'shipping_location_updated_at': shippingLocationUpdatedAt
+                .toUtc()
+                .toIso8601String(),
+        },
         'phone': phone.trim(),
         'notes': notes.trim(),
       },

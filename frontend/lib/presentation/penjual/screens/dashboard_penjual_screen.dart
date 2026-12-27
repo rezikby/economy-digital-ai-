@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/utils/saved_location_loader.dart';
 import '../../shared/ai_chat_sheet.dart';
 import '../../shared/complaint_widgets.dart';
 import '../../shared/customer_service_screen.dart';
 import '../../shared/notification_bell_button.dart';
+import '../../shared/use_current_location_button.dart';
 import '../../shared/user_profile_view.dart';
 import '../penjual_routes.dart';
 import '../repositories/penjual_repository.dart';
@@ -71,11 +73,21 @@ class _DashboardPenjualScreenState extends State<DashboardPenjualScreen> {
       try {
         final user = Supabase.instance.client.auth.currentUser;
         if (user != null) {
-          business = await Supabase.instance.client
-              .from('businesses')
-              .select('id, name, category, address, description')
-              .eq('owner_id', user.id)
-              .maybeSingle();
+          try {
+            business = await Supabase.instance.client
+                .from('businesses')
+                .select(
+                  'id, name, category, address, description, latitude, longitude, location_updated_at',
+                )
+                .eq('owner_id', user.id)
+                .maybeSingle();
+          } catch (_) {
+            business = await Supabase.instance.client
+                .from('businesses')
+                .select('id, name, category, address, description')
+                .eq('owner_id', user.id)
+                .maybeSingle();
+          }
         }
       } catch (_) {
         // Abaikan jika gagal memuat info toko
@@ -490,8 +502,15 @@ class _DashboardPenjualScreenState extends State<DashboardPenjualScreen> {
       final storeName = (business?['name'] ?? '').toString().trim();
       final storeCategory = (business?['category'] ?? '').toString().trim();
       final storeAddress = (business?['address'] ?? '').toString().trim();
+      final storeLat = parseNullableDouble(business?['latitude']);
+      final storeLng = parseNullableDouble(business?['longitude']);
+      final storeLocUpdated = parseNullableDateTime(
+        business?['location_updated_at'],
+      );
 
       return UserProfileView(
+        userId: profile?['id']?.toString() ??
+            Supabase.instance.client.auth.currentUser?.id,
         roleLabel: 'Penjual',
         displayName: fullName,
         email: email,
@@ -555,6 +574,20 @@ class _DashboardPenjualScreenState extends State<DashboardPenjualScreen> {
                     Text(
                       'Alamat: $storeAddress',
                       style: const TextStyle(fontSize: 13, color: Colors.black54),
+                    ),
+                  ],
+                  if (storeLat != null && storeLng != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      [
+                        'GPS: ${storeLat.toStringAsFixed(6)}, ${storeLng.toStringAsFixed(6)}',
+                        if (storeLocUpdated != null)
+                          'Diperbarui ${formatLocationTimestamp(storeLocUpdated)}',
+                      ].join(' • '),
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: Color(0xFF059669),
+                      ),
                     ),
                   ],
                 ],
@@ -665,6 +698,12 @@ class _DashboardPenjualScreenState extends State<DashboardPenjualScreen> {
     final addressCtrl = TextEditingController(
       text: (business?['address'] ?? '').toString(),
     );
+    double? storeLat = parseNullableDouble(business?['latitude']);
+    double? storeLng = parseNullableDouble(business?['longitude']);
+    DateTime? storeLocUpdatedAt = parseNullableDateTime(
+      business?['location_updated_at'],
+    );
+    String? dialogError;
     bool isSaving = false;
 
     await showDialog<void>(
@@ -675,6 +714,7 @@ class _DashboardPenjualScreenState extends State<DashboardPenjualScreen> {
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 TextField(
                   controller: nameCtrl,
@@ -701,6 +741,49 @@ class _DashboardPenjualScreenState extends State<DashboardPenjualScreen> {
                     border: OutlineInputBorder(),
                   ),
                 ),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: UseCurrentLocationButton(
+                    compact: true,
+                    onLocationPicked: (loc) {
+                      setDialogState(() {
+                        addressCtrl.text = loc.address;
+                        storeLat = loc.latitude;
+                        storeLng = loc.longitude;
+                        storeLocUpdatedAt = loc.updatedAt;
+                        dialogError = null;
+                      });
+                    },
+                    onError: (err) {
+                      setDialogState(() => dialogError = err.message);
+                    },
+                  ),
+                ),
+                if (storeLat != null && storeLng != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    [
+                      'Koordinat: ${storeLat!.toStringAsFixed(6)}, ${storeLng!.toStringAsFixed(6)}',
+                      if (storeLocUpdatedAt != null)
+                        'Diperbarui ${formatLocationTimestamp(storeLocUpdatedAt!)}',
+                    ].join(' • '),
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      color: Color(0xFF059669),
+                    ),
+                  ),
+                ],
+                if (dialogError != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    dialogError!,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFFB91C1C),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -730,21 +813,43 @@ class _DashboardPenjualScreenState extends State<DashboardPenjualScreen> {
                           throw Exception('Sesi login tidak ditemukan.');
                         }
                         final bizId = business?['id']?.toString();
-                        final payload = {
+                        final basePayload = <String, dynamic>{
                           'name': nameCtrl.text.trim(),
                           'category': categoryCtrl.text.trim(),
                           'address': addressCtrl.text.trim(),
                         };
-                        if (bizId != null && bizId.isNotEmpty) {
-                          await client
+                        final fullPayload = <String, dynamic>{
+                          ...basePayload,
+                          if (storeLat != null && storeLng != null) ...{
+                            'latitude': storeLat,
+                            'longitude': storeLng,
+                            'location_updated_at':
+                                (storeLocUpdatedAt ?? DateTime.now())
+                                    .toUtc()
+                                    .toIso8601String(),
+                          },
+                        };
+                        Future<void> runUpdate(Map<String, dynamic> data) {
+                          if (bizId != null && bizId.isNotEmpty) {
+                            return client
+                                .from('businesses')
+                                .update(data)
+                                .eq('id', bizId);
+                          }
+                          return client
                               .from('businesses')
-                              .update(payload)
-                              .eq('id', bizId);
-                        } else {
-                          await client
-                              .from('businesses')
-                              .update(payload)
+                              .update(data)
                               .eq('owner_id', user.id);
+                        }
+
+                        try {
+                          await runUpdate(fullPayload);
+                        } on PostgrestException catch (e) {
+                          if (e.code == '42703' || e.code == 'PGRST204') {
+                            await runUpdate(basePayload);
+                          } else {
+                            rethrow;
+                          }
                         }
                         if (!mounted) return;
                         if (dialogContext.mounted) {

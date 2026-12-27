@@ -38,6 +38,9 @@ class SellerOrderResponse(BaseModel):
     status: str
     total: int
     shipping_address: str | None = None
+    shipping_latitude: float | None = None
+    shipping_longitude: float | None = None
+    shipping_location_updated_at: datetime | None = None
     notes: str | None = None
     courier: str | None = None
     tracking_number: str | None = None

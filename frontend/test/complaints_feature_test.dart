@@ -4,6 +4,8 @@ import 'package:aplikasi_economy_digital_ai/data/repositories/notification_repos
 import 'package:aplikasi_economy_digital_ai/presentation/pembeli/screens/komplain_pembeli_screen.dart';
 import 'package:aplikasi_economy_digital_ai/presentation/penjual/screens/komplain_toko_screen.dart';
 import 'package:aplikasi_economy_digital_ai/presentation/shared/notification_bell_button.dart';
+import 'package:aplikasi_economy_digital_ai/presentation/superadmin/repositories/admin_complaints_repository.dart'
+    as admin_complaints;
 import 'package:aplikasi_economy_digital_ai/presentation/superadmin/screens/superadmin_complaints_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -97,6 +99,36 @@ class _FakeNotificationRepository extends NotificationRepository {
       ],
     );
   }
+}
+
+class _FakeAdminComplaintsRepository
+    extends admin_complaints.AdminComplaintsRepository {
+  _FakeAdminComplaintsRepository({required this.complaint})
+    : super(
+        backendApiUrl: 'http://localhost:8000',
+        accessTokenProvider: () => 'test-token',
+      );
+
+  final admin_complaints.AdminComplaint complaint;
+
+  @override
+  Future<admin_complaints.AdminComplaintsPage> fetch({
+    String status = 'OPEN',
+    String? search,
+    int limit = 20,
+    int offset = 0,
+  }) async => admin_complaints.AdminComplaintsPage(
+    items: status == 'ALL' || status == complaint.status
+        ? [complaint]
+        : const [],
+    total: status == 'ALL' || status == complaint.status ? 1 : 0,
+    limit: limit,
+    offset: offset,
+  );
+
+  @override
+  Future<admin_complaints.AdminComplaint> detail(String complaintId) async =>
+      complaint;
 }
 
 void main() {
@@ -198,7 +230,7 @@ void main() {
     expect(find.text('Ajukan Penyelesaian'), findsOneWidget);
   });
 
-  testWidgets('Superadmin complaints screen shows summary & internal note', (
+  testWidgets('Superadmin complaints screen shows complaint & internal note', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1280, 800);
@@ -206,25 +238,68 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final repo = _FakeComplaintRepository(
-      items: [sampleComplaint],
-      detail: sampleDetail,
+    final adminComplaint = admin_complaints.AdminComplaint(
+      data: {
+        'id': sampleComplaint.id,
+        'ticket_number': sampleComplaint.ticketNumber,
+        'title': sampleComplaint.title,
+        'description': sampleComplaint.description,
+        'category': sampleComplaint.category,
+        'status': 'OPEN',
+        'created_at': '2026-12-26T10:00:00Z',
+        'buyer': {'full_name': sampleComplaint.buyerName},
+        'seller': {'full_name': sampleComplaint.sellerName},
+        'order': {'order_number': sampleComplaint.orderId},
+      },
+      messages: [
+        {
+          'sender_role': 'pembeli',
+          'sender': {'full_name': 'Budi Pembeli'},
+          'body': 'Barang rusak saat diterima.',
+          'is_internal': false,
+          'message_type': 'MESSAGE',
+        },
+        {
+          'sender_role': 'superadmin',
+          'sender': {'full_name': 'Super Admin'},
+          'body': 'Catatan internal: validasi resi ekspedisi.',
+          'is_internal': true,
+          'message_type': 'INTERNAL_NOTE',
+        },
+      ],
+      events: const [],
+      attachments: const [],
     );
+    final repo = _FakeAdminComplaintsRepository(complaint: adminComplaint);
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(body: SuperAdminComplaintsScreen(repository: repo)),
+        home: Scaffold(
+          body: SuperAdminComplaintsScreen(
+            backendApiUrl: 'http://localhost:8000',
+            accessTokenProvider: () => 'test-token',
+            repository: repo,
+          ),
+        ),
       ),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Manajemen Komplain & Mediasi'), findsOneWidget);
+    expect(
+      find.text(
+        'Tinjau laporan, balas pihak terkait, lalu catat keputusan admin.',
+      ),
+      findsOneWidget,
+    );
     expect(find.text('CMP-20261226-ABC123'), findsOneWidget);
 
     await tester.tap(find.text('Kemasan robek saat diterima'));
     await tester.pumpAndSettle();
 
-    expect(find.text('INTERNAL ADMIN'), findsOneWidget);
-    expect(find.text('Putuskan Komplain'), findsOneWidget);
+    expect(find.text('Catatan internal'), findsOneWidget);
+    expect(
+      find.text('Catatan internal: validasi resi ekspedisi.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('Notification bell shows unread badge and opens feed', (
