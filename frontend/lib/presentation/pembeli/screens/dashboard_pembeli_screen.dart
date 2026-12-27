@@ -6,10 +6,8 @@ import '../../shared/complaint_widgets.dart';
 import '../../shared/customer_service_screen.dart';
 import '../../shared/notification_bell_button.dart';
 import '../../shared/user_profile_view.dart';
-import '../repositories/pembeli_repository.dart';
 import 'ajukan_penjual_screen.dart';
 import 'cari_produk_screen.dart';
-import 'detail_produk_screen.dart';
 import 'komplain_pembeli_screen.dart';
 import 'penawaran_masuk_screen.dart';
 import 'pesanan_saya_screen.dart';
@@ -23,26 +21,20 @@ class DashboardPembeliScreen extends StatefulWidget {
 
 class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
   final _supabase = Supabase.instance.client;
-  final _pembeliRepo = PembeliRepository();
   late Future<Map<String, dynamic>?> _profileFuture;
-  late Future<List<Map<String, dynamic>>> _productsFuture;
   bool _isLoggingOut = false;
   int _selectedTab = 0;
 
   static const _bg = Color(0xFFF4F7FC);
   static const _primary = Color(0xFF2563EB);
-  static const _emerald = Color(0xFF059669);
-  static const _emeraldSoft = Color(0xFFDCFCE7);
-  static const _slate = Color(0xFF1E293B);
   static const _navy = Color(0xFF0F2D6B);
   static const _muted = Color(0xFF64748B);
-  static const _border = Color(0xFFE5E7EB);
+  static const _border = Color(0xFFE2E8F0);
 
   @override
   void initState() {
     super.initState();
     _profileFuture = _loadProfile();
-    _productsFuture = _loadLatestProducts();
   }
 
   Future<Map<String, dynamic>?> _loadProfile() async {
@@ -51,69 +43,8 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
     return _supabase.from('profiles').select().eq('id', user.id).maybeSingle();
   }
 
-  Future<List<Map<String, dynamic>>> _loadLatestProducts() async {
-    try {
-      final rows = await _supabase
-          .from('products')
-          .select()
-          .order('created_at', ascending: false)
-          .limit(8);
-
-      final list = (rows as List)
-          .map((e) => Map<String, dynamic>.from(e as Map))
-          .toList();
-
-      try {
-        final bizRows = await _supabase
-            .from('businesses')
-            .select('id, owner_id, name, address');
-        final byId = <String, Map<String, dynamic>>{};
-        final byOwner = <String, Map<String, dynamic>>{};
-        for (final b in (bizRows as List)) {
-          final bm = Map<String, dynamic>.from(b as Map);
-          final id = bm['id']?.toString() ?? '';
-          final oid = bm['owner_id']?.toString() ?? '';
-          if (id.isNotEmpty) byId[id] = bm;
-          if (oid.isNotEmpty) byOwner[oid] = bm;
-        }
-        for (final p in list) {
-          final biz =
-              byId[p['business_id']?.toString() ?? ''] ??
-              byOwner[p['seller_id']?.toString() ?? ''];
-          if (biz != null) {
-            p['_store_name'] = biz['name'];
-            p['_store_address'] = biz['address'];
-          }
-        }
-      } catch (_) {}
-
-      return list;
-    } catch (_) {
-      return const [];
-    }
-  }
-
   void _refreshProfile() {
-    setState(() {
-      _profileFuture = _loadProfile();
-      _productsFuture = _loadLatestProducts();
-    });
-  }
-
-  String _formatRupiah(dynamic rawPrice) {
-    final numVal = rawPrice is num
-        ? rawPrice.round()
-        : (double.tryParse(rawPrice?.toString() ?? '')?.round() ?? 0);
-    final digits = numVal.abs().toString();
-    final buf = StringBuffer();
-    for (int i = 0; i < digits.length; i++) {
-      final posFromRight = digits.length - i;
-      buf.write(digits[i]);
-      if (posFromRight > 1 && posFromRight % 3 == 1) {
-        buf.write('.');
-      }
-    }
-    return 'Rp ${numVal < 0 ? '-' : ''}${buf.toString()}';
+    setState(() => _profileFuture = _loadProfile());
   }
 
   Future<void> _logout() async {
@@ -155,34 +86,21 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
   @override
   Widget build(BuildContext context) {
     final showOuterChrome = _selectedTab == 0 || _selectedTab == 3;
-    final isHome = _selectedTab == 0;
 
     return Scaffold(
       backgroundColor: _bg,
       appBar: showOuterChrome
           ? AppBar(
-              titleSpacing: 12,
-              title: isHome
-                  ? Image.asset(
-                      'assets/images/logo_nusaniaga.png',
-                      height: 36,
-                      fit: BoxFit.contain,
-                    )
-                  : const Text(
-                      'Profil Saya',
-                      style: TextStyle(fontWeight: FontWeight.w700),
-                    ),
-              backgroundColor: Colors.white,
-              foregroundColor: _slate,
-              surfaceTintColor: Colors.transparent,
+              title: Text(_selectedTab == 0 ? 'Beranda Pembeli' : 'Profil Saya'),
+              backgroundColor: _primary,
+              foregroundColor: Colors.white,
               elevation: 0,
               bottom: const PreferredSize(
                 preferredSize: Size.fromHeight(1),
-                child: Divider(height: 1, color: Color(0xFFF1F5F9)),
+                child: Divider(height: 1, color: _border),
               ),
               actions: [
                 NotificationBellButton(
-                  iconColor: _slate,
                   onOpenComplaint: (complaintId) {
                     Navigator.push(
                       context,
@@ -198,7 +116,7 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
                 ),
                 IconButton(
                   tooltip: 'Muat ulang',
-                  icon: const Icon(Icons.refresh_rounded),
+                  icon: const Icon(Icons.refresh),
                   onPressed: _refreshProfile,
                 ),
                 IconButton(
@@ -209,10 +127,10 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
                           height: 20,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: _slate,
+                            color: _primary,
                           ),
                         )
-                      : const Icon(Icons.logout_rounded),
+                      : const Icon(Icons.logout),
                   onPressed: _isLoggingOut ? null : _logout,
                 ),
               ],
@@ -222,18 +140,11 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
           ? FloatingActionButton.extended(
               backgroundColor: _primary,
               foregroundColor: Colors.white,
-              elevation: 4,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-              icon: const Icon(Icons.forum_rounded, size: 20),
-              label: const Text(
-                'Tanya AI',
-                style: TextStyle(fontWeight: FontWeight.w600),
-              ),
+              icon: const Icon(Icons.auto_awesome_outlined),
+              label: const Text('Tanya AI'),
               onPressed: () => showAiAssistantBottomSheet(
                 context,
-                subtitle: 'Asisten Pembeli Nusaniaga',
+                subtitle: 'AI Asisten Pembeli (Gemini)',
                 welcomeMessage:
                     'Halo! Saya bisa membantu mencarikan produk lokal sesuai lokasi/anggaran, '
                     'atau mengecek status pesanan dan permintaanmu.',
@@ -247,39 +158,33 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
             )
           : null,
       body: _buildTabBody(),
-      bottomNavigationBar: Container(
-        decoration: const BoxDecoration(
-          border: Border(top: BorderSide(color: Color(0xFFE5E7EB))),
-        ),
-        child: NavigationBar(
-          selectedIndex: _selectedTab,
-          backgroundColor: Colors.white,
-          surfaceTintColor: Colors.transparent,
-          indicatorColor: _emeraldSoft,
-          onDestinationSelected: (idx) => setState(() => _selectedTab = idx),
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.home_outlined, color: Color(0xFF475569)),
-              selectedIcon: Icon(Icons.home_rounded, color: _emerald),
-              label: 'Beranda',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.storefront_outlined, color: Color(0xFF475569)),
-              selectedIcon: Icon(Icons.storefront_rounded, color: _emerald),
-              label: 'Produk',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.shopping_bag_outlined, color: Color(0xFF475569)),
-              selectedIcon: Icon(Icons.shopping_bag_rounded, color: _emerald),
-              label: 'Pesanan',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.person_outline_rounded, color: Color(0xFF475569)),
-              selectedIcon: Icon(Icons.person_rounded, color: _emerald),
-              label: 'Profil',
-            ),
-          ],
-        ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _selectedTab,
+        backgroundColor: Colors.white,
+        indicatorColor: const Color(0xFFDBEAFE),
+        onDestinationSelected: (idx) => setState(() => _selectedTab = idx),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home_rounded, color: _primary),
+            label: 'Beranda',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.storefront_outlined),
+            selectedIcon: Icon(Icons.storefront_rounded, color: _primary),
+            label: 'Produk',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.shopping_bag_outlined),
+            selectedIcon: Icon(Icons.shopping_bag_rounded, color: _primary),
+            label: 'Pesanan',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline_rounded),
+            selectedIcon: Icon(Icons.person_rounded, color: _primary),
+            label: 'Profil',
+          ),
+        ],
       ),
     );
   }
@@ -427,16 +332,21 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
         return RefreshIndicator(
           onRefresh: () async => _refreshProfile(),
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
             children: [
-              // Sapaan Nama User (Pembeli)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
+              // Kartu Sapaan Minimalis Hitam-Putih dengan Avatar Orang Abu-Abu
+              Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: _border),
+                ),
                 child: Row(
                   children: [
                     Container(
-                      width: 34,
-                      height: 34,
+                      width: 52,
+                      height: 52,
                       decoration: BoxDecoration(
                         color: const Color(0xFFE5E7EB),
                         shape: BoxShape.circle,
@@ -445,10 +355,10 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
                       child: const Icon(
                         Icons.person_rounded,
                         color: Color(0xFF6B7280),
-                        size: 20,
+                        size: 30,
                       ),
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 14),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -456,89 +366,53 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
                           Text(
                             'Halo, $fullName',
                             style: const TextStyle(
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w700,
-                              color: _slate,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              color: _primary,
                             ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                           ),
-                          const Text(
-                            'Belanja produk lokal langsung dari sumbernya',
-                            style: TextStyle(fontSize: 11.5, color: _muted),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                          const SizedBox(height: 4),
+                          Text(
+                            'Role: Pembeli${isSeller ? ' • Penjual' : ''}  •  $accountStatus',
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              color: _muted,
+                            ),
                           ),
                         ],
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFECFDF5),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: const Color(0xFFA7F3D0)),
-                      ),
-                      child: const Text(
-                        'Pembeli',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                          color: _emerald,
-                        ),
                       ),
                     ),
                   ],
                 ),
               ),
-              // Search Bar
-              InkWell(
-                onTap: () => setState(() => _selectedTab = 1),
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  height: 46,
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: _border),
-                  ),
-                  child: const Row(
-                    children: [
-                      Icon(Icons.search_rounded, color: _muted, size: 22),
-                      SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'Cari hasil panen, ikan segar, atau UMKM...',
-                          style: TextStyle(color: _muted, fontSize: 14),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
+              const SizedBox(height: 18),
+              const Text(
+                'Menu Utama',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: _navy,
                 ),
               ),
-              const SizedBox(height: 14),
-              // Banner Foto Real Perdagangan Lokal ala Shopee
-              _LocalTradeBannerCarousel(
-                accentColor: _primary,
-                slides: [
-                  _BannerSlideData(
-                    imagePath: 'assets/images/banner_pasar_lokal.jpg',
-                    badge: 'Pasar Lokal Nusantara',
-                    title: 'Hasil Panen & Produk Segar Langsung dari Daerah',
-                    subtitle: 'Belanja langsung dari petani, nelayan, dan pedagang lokal.',
+              const SizedBox(height: 10),
+              GridView.count(
+                crossAxisCount: 2,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 12,
+                crossAxisSpacing: 12,
+                childAspectRatio: 1.25,
+                children: [
+                  _MenuCard(
+                    icon: Icons.search_rounded,
+                    title: 'Cari Produk',
+                    subtitle: 'Rekomendasi AI',
                     onTap: () => setState(() => _selectedTab = 1),
                   ),
-                  _BannerSlideData(
-                    imagePath: 'assets/images/banner_umkm.jpg',
-                    badge: 'Grosir & Eceran UMKM',
-                    title: 'Cari Kebutuhan Bahan Pokok Harga Bersahabat',
-                    subtitle: 'Buat permintaan khusus dan dapatkan penawaran terbaik.',
+                  _MenuCard(
+                    icon: Icons.post_add_rounded,
+                    title: 'Buat Permintaan',
+                    subtitle: 'Request ke AI Agent',
                     onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute(
@@ -546,120 +420,74 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
                       ),
                     ),
                   ),
+                  _MenuCard(
+                    icon: Icons.local_offer_outlined,
+                    title: 'Penawaran Masuk',
+                    subtitle: 'Timer 5 menit',
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const PenawaranMasukScreen(),
+                      ),
+                    ),
+                  ),
+                  _MenuCard(
+                    icon: Icons.shopping_bag_outlined,
+                    title: 'Pesanan Saya',
+                    subtitle: 'Bayar & lacak resi',
+                    onTap: () => setState(() => _selectedTab = 2),
+                  ),
+                  _MenuCard(
+                    icon: Icons.support_agent_outlined,
+                    title: 'Komplain Saya',
+                    subtitle: 'Kelola & pantau tiket',
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const KomplainPembeliScreen(),
+                      ),
+                    ),
+                  ),
                 ],
               ),
-              const SizedBox(height: 14),
-              // 4 Horizontal Quick Menu Card
-              Container(
-                padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFEEF2F6)),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
-                  children: [
-                    _QuickActionTile(
-                      icon: Icons.storefront_rounded,
-                      label: 'Katalog',
-                      onTap: () => setState(() => _selectedTab = 1),
-                    ),
-                    _QuickActionTile(
-                      icon: Icons.description_rounded,
-                      label: 'Request AI',
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const CariProdukScreen(initialTab: 1),
-                        ),
-                      ),
-                    ),
-                    _QuickActionTile(
-                      icon: Icons.local_offer_rounded,
-                      label: 'Penawaran',
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const PenawaranMasukScreen(),
-                        ),
-                      ),
-                    ),
-                    _QuickActionTile(
-                      icon: Icons.live_help_rounded,
-                      label: 'Komplain',
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const KomplainPembeliScreen(),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
               if (!isSeller) ...[
-                const SizedBox(height: 14),
-                // CTA Banner Buka Toko
+                const SizedBox(height: 20),
                 Container(
-                  padding: const EdgeInsets.all(14),
+                  padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFEEF2F6)),
+                    border: Border.all(color: _border),
                   ),
-                  child: Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFECFDF5),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Icon(
-                          Icons.store_rounded,
-                          color: _emerald,
-                          size: 22,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      const Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Punya hasil panen atau produk UMKM?',
-                              style: TextStyle(
-                                color: _slate,
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w700,
-                              ),
+                      const Row(
+                        children: [
+                          Icon(Icons.storefront_outlined, color: _primary),
+                          SizedBox(width: 8),
+                          Text(
+                            'Ingin mulai berjualan?',
+                            style: TextStyle(
+                              color: _navy,
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
                             ),
-                            SizedBox(height: 2),
-                            Text(
-                              'Aktifkan mode penjual untuk mulai berjualan.',
-                              style: TextStyle(
-                                color: _muted,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'Ajukan aktivasi mode penjual untuk diverifikasi oleh Super Admin.',
+                        style: TextStyle(color: _muted, fontSize: 13),
+                      ),
+                      const SizedBox(height: 12),
                       FilledButton(
                         style: FilledButton.styleFrom(
                           backgroundColor: _primary,
                           foregroundColor: Colors.white,
-                          minimumSize: const Size(0, 38),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 8,
-                          ),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
+                            borderRadius: BorderRadius.circular(12),
                           ),
                         ),
                         onPressed: () => Navigator.push(
@@ -668,129 +496,12 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
                             builder: (_) => const AjukanPenjualScreen(),
                           ),
                         ),
-                        child: const Text(
-                          'Buka Toko',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
+                        child: const Text('Aktifkan Mode Penjual'),
                       ),
                     ],
                   ),
                 ),
               ],
-              const SizedBox(height: 20),
-              // Section Header Produk Lokal Terbaru
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'Produk Lokal Terbaru',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: _slate,
-                    ),
-                  ),
-                  InkWell(
-                    onTap: () => setState(() => _selectedTab = 1),
-                    borderRadius: BorderRadius.circular(6),
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                      child: Text(
-                        'Lihat Semua',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: _primary,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              // 2-Column Product Grid
-              FutureBuilder<List<Map<String, dynamic>>>(
-                future: _productsFuture,
-                builder: (context, prodSnap) {
-                  if (prodSnap.connectionState == ConnectionState.waiting) {
-                    return const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 32),
-                      child: Center(child: CircularProgressIndicator()),
-                    );
-                  }
-                  final products = prodSnap.data ?? const [];
-                  if (products.isEmpty) {
-                    return Container(
-                      padding: const EdgeInsets.all(24),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: _border),
-                      ),
-                      child: const Column(
-                        children: [
-                          Icon(
-                            Icons.inventory_2_outlined,
-                            color: _muted,
-                            size: 36,
-                          ),
-                          SizedBox(height: 8),
-                          Text(
-                            'Belum ada produk lokal tersedia.',
-                            style: TextStyle(color: _muted, fontSize: 13),
-                          ),
-                        ],
-                      ),
-                    );
-                  }
-                  return GridView.builder(
-                    itemCount: products.length,
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 2,
-                          crossAxisSpacing: 12,
-                          mainAxisSpacing: 12,
-                          childAspectRatio: 0.72,
-                        ),
-                    itemBuilder: (context, index) {
-                      final p = products[index];
-                      final name = (p['name'] ?? 'Produk').toString();
-                      final unit = (p['unit'] ?? 'kg').toString();
-                      final priceText =
-                          '${_formatRupiah(p['price'])}/$unit';
-                      final location =
-                          (p['location'] ??
-                                  p['_store_address'] ??
-                                  p['_store_name'] ??
-                                  'Lokal')
-                              .toString()
-                              .trim();
-                      final imageUrl = (p['image_url'] ?? '').toString().trim();
-
-                      return _ProductGridCard(
-                        name: name,
-                        priceText: priceText,
-                        location: location.isEmpty ? 'Lokal' : location,
-                        imageUrl: imageUrl,
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => DetailProdukScreen(
-                              product: p,
-                              repository: _pembeliRepo,
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  );
-                },
-              ),
             ],
           ),
         );
@@ -799,69 +510,16 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
   }
 }
 
-class _QuickActionTile extends StatelessWidget {
+class _MenuCard extends StatelessWidget {
   final IconData icon;
-  final String label;
+  final String title;
+  final String subtitle;
   final VoidCallback onTap;
 
-  const _QuickActionTile({
+  const _MenuCard({
     required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 46,
-                height: 46,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF3F4F6),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(icon, color: const Color(0xFF1E293B), size: 22),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  color: Color(0xFF374151),
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ProductGridCard extends StatelessWidget {
-  final String name;
-  final String priceText;
-  final String location;
-  final String imageUrl;
-  final VoidCallback onTap;
-
-  const _ProductGridCard({
-    required this.name,
-    required this.priceText,
-    required this.location,
-    required this.imageUrl,
+    required this.title,
+    required this.subtitle,
     required this.onTap,
   });
 
@@ -869,255 +527,42 @@ class _ProductGridCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(16),
       child: Container(
+        padding: const EdgeInsets.all(15),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFFEEF2F6)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.03),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
         ),
-        clipBehavior: Clip.antiAlias,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Expanded(
-              child: Container(
-                width: double.infinity,
-                color: const Color(0xFFF1F5F9),
-                child: imageUrl.isNotEmpty
-                    ? Image.network(
-                        imageUrl,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => const Center(
-                          child: Icon(
-                            Icons.image_not_supported_outlined,
-                            color: Color(0xFF94A3B8),
-                            size: 32,
-                          ),
-                        ),
-                      )
-                    : const Center(
-                        child: Icon(
-                          Icons.storefront_outlined,
-                          color: Color(0xFF94A3B8),
-                          size: 32,
-                        ),
-                      ),
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFEFF6FF),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon, color: const Color(0xFF2563EB), size: 22),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              title,
+              style: const TextStyle(
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF2563EB),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    name,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFF1E293B),
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    priceText,
-                    style: const TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF059669),
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 5),
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.location_on_rounded,
-                        size: 13,
-                        color: Color(0xFF64748B),
-                      ),
-                      const SizedBox(width: 3),
-                      Expanded(
-                        child: Text(
-                          location,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: Color(0xFF64748B),
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+            const SizedBox(height: 2),
+            Text(
+              subtitle,
+              style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
             ),
           ],
         ),
       ),
-    );
-  }
-}
-
-class _BannerSlideData {
-  const _BannerSlideData({
-    required this.imagePath,
-    required this.badge,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  final String imagePath;
-  final String badge;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-}
-
-class _LocalTradeBannerCarousel extends StatefulWidget {
-  const _LocalTradeBannerCarousel({
-    required this.slides,
-    required this.accentColor,
-  });
-
-  final List<_BannerSlideData> slides;
-  final Color accentColor;
-
-  @override
-  State<_LocalTradeBannerCarousel> createState() =>
-      _LocalTradeBannerCarouselState();
-}
-
-class _LocalTradeBannerCarouselState extends State<_LocalTradeBannerCarousel> {
-  final _pageController = PageController();
-  int _currentIndex = 0;
-
-  @override
-  void dispose() {
-    _pageController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        SizedBox(
-          height: 148,
-          child: PageView.builder(
-            controller: _pageController,
-            itemCount: widget.slides.length,
-            onPageChanged: (index) => setState(() => _currentIndex = index),
-            itemBuilder: (context, index) {
-              final slide = widget.slides[index];
-              return GestureDetector(
-                onTap: slide.onTap,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      Image.asset(slide.imagePath, fit: BoxFit.cover),
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              Colors.black.withValues(alpha: 0.12),
-                              const Color(0xFF0F172A).withValues(alpha: 0.84),
-                            ],
-                          ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 9,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: widget.accentColor,
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                              child: Text(
-                                slide.badge,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              slide.title,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w800,
-                                height: 1.2,
-                              ),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              slide.subtitle,
-                              style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.88),
-                                fontSize: 11.5,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-        const SizedBox(height: 8),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: List.generate(widget.slides.length, (index) {
-            final active = index == _currentIndex;
-            return AnimatedContainer(
-              duration: const Duration(milliseconds: 220),
-              margin: const EdgeInsets.symmetric(horizontal: 3),
-              width: active ? 18 : 6,
-              height: 6,
-              decoration: BoxDecoration(
-                color: active
-                    ? widget.accentColor
-                    : const Color(0xFFCBD5E1),
-                borderRadius: BorderRadius.circular(999),
-              ),
-            );
-          }),
-        ),
-      ],
     );
   }
 }

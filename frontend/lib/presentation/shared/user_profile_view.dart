@@ -41,7 +41,6 @@ class UserProfileView extends StatefulWidget {
 
 class _UserProfileViewState extends State<UserProfileView> {
   static const _black = Color(0xFF0F2D6B);
-  static const _discord = Color(0xFF2563EB);
   static const _ink = Color(0xFF1F2937);
   static const _muted = Color(0xFF64748B);
   static const _border = Color(0xFFE2E8F0);
@@ -136,19 +135,12 @@ class _UserProfileViewState extends State<UserProfileView> {
     final hasPhoto =
         widget.avatarUrl != null && widget.avatarUrl!.trim().isNotEmpty;
     return Container(
-      width: 88,
-      height: 88,
+      width: 84,
+      height: 84,
       decoration: BoxDecoration(
         color: const Color(0xFFE5E7EB),
         shape: BoxShape.circle,
-        border: Border.all(color: Colors.white, width: 4),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x180F172A),
-            blurRadius: 12,
-            offset: Offset(0, 4),
-          ),
-        ],
+        border: Border.all(color: const Color(0xFFD1D5DB), width: 2),
       ),
       clipBehavior: Clip.antiAlias,
       child: hasPhoto
@@ -181,81 +173,48 @@ class _UserProfileViewState extends State<UserProfileView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Header Profil Modern dengan Cover Banner Biru Discord
+              // Header Profil Minimalis Hitam-Putih dengan Avatar Orang Abu-Abu
               Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 24,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(color: _border),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x0A0F172A),
-                      blurRadius: 16,
-                      offset: Offset(0, 6),
-                    ),
-                  ],
                 ),
-                clipBehavior: Clip.antiAlias,
                 child: Column(
                   children: [
-                    Stack(
-                      clipBehavior: Clip.none,
-                      alignment: Alignment.center,
+                    _buildDefaultAvatar(),
+                    const SizedBox(height: 14),
+                    Text(
+                      widget.displayName,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: _black,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      widget.email.isEmpty ? '-' : widget.email,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: _muted, fontSize: 13.5),
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 8,
+                      runSpacing: 6,
                       children: [
-                        Container(
-                          height: 76,
-                          width: double.infinity,
-                          decoration: const BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [Color(0xFF2563EB), Color(0xFF1D4ED8)],
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          bottom: -44,
-                          child: _buildDefaultAvatar(),
+                        _MonoBadge(label: widget.roleLabel, filled: true),
+                        _MonoBadge(
+                          label: isActive ? 'Akun Aktif' : widget.accountStatus,
+                          filled: false,
                         ),
                       ],
-                    ),
-                    const SizedBox(height: 54),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 22),
-                      child: Column(
-                        children: [
-                          Text(
-                            widget.displayName,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              color: _black,
-                              fontSize: 20,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            widget.email.isEmpty ? '-' : widget.email,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(color: _muted, fontSize: 13.5),
-                          ),
-                          const SizedBox(height: 12),
-                          Wrap(
-                            alignment: WrapAlignment.center,
-                            spacing: 8,
-                            runSpacing: 6,
-                            children: [
-                              _MonoBadge(label: widget.roleLabel, filled: true),
-                              _MonoBadge(
-                                label: isActive
-                                    ? 'Akun Aktif'
-                                    : widget.accountStatus,
-                                filled: false,
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
                     ),
                   ],
                 ),
@@ -320,7 +279,7 @@ class _UserProfileViewState extends State<UserProfileView> {
                         height: 48,
                         child: FilledButton(
                           style: FilledButton.styleFrom(
-                            backgroundColor: _discord,
+                            backgroundColor: _black,
                             foregroundColor: Colors.white,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
@@ -416,7 +375,7 @@ class _UserProfileViewState extends State<UserProfileView> {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: _discord, width: 1.5),
+          borderSide: const BorderSide(color: _black, width: 1.4),
         ),
       ),
     );
