@@ -55,8 +55,27 @@ class EconomyDigitalApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2563EB)),
-        scaffoldBackgroundColor: const Color(0xFFF4F7FC),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF111827),
+          primary: const Color(0xFF111827),
+          onPrimary: Colors.white,
+          surface: Colors.white,
+          onSurface: const Color(0xFF111827),
+        ),
+        scaffoldBackgroundColor: const Color(0xFFF5F5F7),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Colors.white,
+          foregroundColor: Color(0xFF111827),
+          elevation: 0,
+          scrolledUnderElevation: 0.5,
+          surfaceTintColor: Colors.transparent,
+          titleTextStyle: TextStyle(
+            color: Color(0xFF111827),
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            fontFamily: 'Akatab',
+          ),
+        ),
         fontFamily: 'Akatab',
       ),
       home: authService == null

@@ -6,10 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../auth/auth_service.dart';
-import '../../../data/repositories/complaint_repository.dart';
-import '../../../data/repositories/notification_repository.dart';
-import '../../shared/complaint_widgets.dart';
-import '../../shared/notification_bell_button.dart';
+import '../../shared/customer_service_screen.dart';
 import '../../shared/user_profile_view.dart';
 import '../components/superadmin_ai_chat_popup.dart';
 import '../components/superadmin_module_placeholder.dart';

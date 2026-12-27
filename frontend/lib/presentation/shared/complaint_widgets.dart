@@ -1150,6 +1150,10 @@ class _ComplaintThreadScreenState extends State<ComplaintThreadScreen> {
                       ),
                     ),
                   ],
+                  if (c.decisionResolutionType?.toUpperCase() == 'REFUND') ...[
+                    const SizedBox(height: 10),
+                    _buildRefundActionSection(c),
+                  ],
                 ],
               ),
             ),
@@ -1157,6 +1161,313 @@ class _ComplaintThreadScreenState extends State<ComplaintThreadScreen> {
         ],
       ),
     );
+  }
+
+  Widget _buildRefundActionSection(ComplaintItem c) {
+    return FutureBuilder<Map<String, dynamic>>(
+      future: _repository.fetchRefundInfo(c.id),
+      builder: (context, snapshot) {
+        final info = snapshot.data ?? const <String, dynamic>{};
+        final bankName = (info['bank_name'] ?? '').toString().trim();
+        final accNum = (info['account_number'] ?? '').toString().trim();
+        final accHolder = (info['account_holder'] ?? '').toString().trim();
+        final hasAccount = bankName.isNotEmpty && accNum.isNotEmpty;
+        final isRefunded =
+            (info['status'] ?? '').toString().toUpperCase() == 'REFUNDED';
+        final refundAmount = info['refund_amount'];
+        final refundNote = (info['note'] ?? '').toString().trim();
+
+        return Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: const Color(0xFFBBF7D0)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(
+                    Icons.account_balance_wallet_outlined,
+                    size: 16,
+                    color: Color(0xFF15803D),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    isRefunded
+                        ? 'Pengembalian Dana Selesai ✓'
+                        : 'Proses Pengembalian Dana (Refund)',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12.5,
+                      color: Color(0xFF15803D),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              if (hasAccount)
+                Text(
+                  'Rekening Tujuan Pembeli: $bankName $accNum a.n. $accHolder',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF1E293B),
+                  ),
+                )
+              else
+                const Text(
+                  'Menunggu pembeli mengisi rekening / e-wallet tujuan pengembalian dana.',
+                  style: TextStyle(fontSize: 12, color: Colors.black54),
+                ),
+              if (isRefunded) ...[
+                const SizedBox(height: 4),
+                Text(
+                  'Nominal ditransfer: Rp ${refundAmount ?? 0}${refundNote.isNotEmpty ? ' • $refundNote' : ''}',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF166534),
+                  ),
+                ),
+              ],
+              if (widget.role == 'pembeli' && !isRefunded) ...[
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF2563EB),
+                    ),
+                    onPressed: _isSending
+                        ? null
+                        : () => _openBuyerRefundAccountDialog(c, info),
+                    icon: const Icon(Icons.account_balance_outlined, size: 17),
+                    label: Text(
+                      hasAccount
+                          ? 'Ubah Rekening Tujuan Refund'
+                          : 'Isi Rekening Tujuan Refund',
+                    ),
+                  ),
+                ),
+              ],
+              if (widget.role == 'penjual' && !isRefunded) ...[
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF15803D),
+                    ),
+                    onPressed: _isSending
+                        ? null
+                        : () => _openSellerRefundProofDialog(c),
+                    icon: const Icon(Icons.payments_outlined, size: 17),
+                    label: const Text('Konfirmasi Transfer Pengembalian Dana'),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _openBuyerRefundAccountDialog(
+    ComplaintItem c,
+    Map<String, dynamic> existing,
+  ) async {
+    final bankCtrl = TextEditingController(
+      text: (existing['bank_name'] ?? '').toString(),
+    );
+    final numCtrl = TextEditingController(
+      text: (existing['account_number'] ?? '').toString(),
+    );
+    final holderCtrl = TextEditingController(
+      text: (existing['account_holder'] ?? '').toString(),
+    );
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Rekening Tujuan Refund'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: bankCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Bank / E-Wallet (BCA, BRI, DANA, dll)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: numCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Nomor Rekening / E-Wallet',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: holderCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Atas Nama',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Simpan'),
+          ),
+        ],
+      ),
+    );
+
+    if (ok == true && mounted) {
+      if (bankCtrl.text.trim().length < 2 ||
+          numCtrl.text.trim().length < 4 ||
+          holderCtrl.text.trim().length < 2) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Bank, nomor rekening, dan atas nama wajib diisi.'),
+          ),
+        );
+      } else {
+        setState(() => _isSending = true);
+        try {
+          await _repository.submitBuyerRefundAccount(
+            complaintId: c.id,
+            bankName: bankCtrl.text.trim(),
+            accountNumber: numCtrl.text.trim(),
+            accountHolder: holderCtrl.text.trim(),
+          );
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Rekening tujuan refund berhasil dikirim ke penjual.'),
+            ),
+          );
+          await _loadDetail();
+        } catch (e) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Gagal menyimpan rekening refund: $e')),
+          );
+        } finally {
+          if (mounted) setState(() => _isSending = false);
+        }
+      }
+    }
+
+    bankCtrl.dispose();
+    numCtrl.dispose();
+    holderCtrl.dispose();
+  }
+
+  Future<void> _openSellerRefundProofDialog(ComplaintItem c) async {
+    final amountCtrl = TextEditingController();
+    final noteCtrl = TextEditingController();
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Konfirmasi Transfer Refund'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Setelah transfer ke rekening pembeli, masukkan nominal & catatan di bawah (lampirkan juga foto bukti transfer lewat ikon klip 📎 di chat).',
+                style: TextStyle(fontSize: 12, color: Colors.black54),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: amountCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Nominal Refund (Rp)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: noteCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Catatan (opsional)',
+                  hintText: 'Contoh: Sudah ditransfer via BCA',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFF15803D),
+            ),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Konfirmasi Refund'),
+          ),
+        ],
+      ),
+    );
+
+    if (ok == true && mounted) {
+      final parsedAmount = int.tryParse(amountCtrl.text.trim()) ?? 0;
+      if (parsedAmount <= 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Nominal refund harus lebih dari 0.')),
+        );
+      } else {
+        setState(() => _isSending = true);
+        try {
+          await _repository.submitSellerRefundProof(
+            complaintId: c.id,
+            amount: parsedAmount,
+            proofUrl: '',
+            note: noteCtrl.text.trim(),
+          );
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Konfirmasi transfer pengembalian dana berhasil dicatat!'),
+            ),
+          );
+          await _loadDetail();
+        } catch (e) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Gagal mencatat refund: $e')),
+          );
+        } finally {
+          if (mounted) setState(() => _isSending = false);
+        }
+      }
+    }
+
+    amountCtrl.dispose();
+    noteCtrl.dispose();
   }
 
   Future<void> _createReshipOrder(ComplaintItem c) async {

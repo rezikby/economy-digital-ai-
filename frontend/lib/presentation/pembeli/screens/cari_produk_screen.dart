@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../repositories/pembeli_repository.dart';
 import 'detail_produk_screen.dart';
-import 'pesanan_saya_screen.dart';
 
 class CariProdukScreen extends StatefulWidget {
   final int initialTab;
@@ -178,76 +176,6 @@ class _CariProdukScreenState extends State<CariProdukScreen>
     return buf.toString();
   }
 
-  Future<void> _openOrderSheet(Map<String, dynamic> product) async {
-    final productId = '${product['id'] ?? ''}';
-    final sellerId = (product['seller_id'] ?? '').toString().trim();
-    final name = (product['name'] ?? 'Produk').toString();
-    final location = (product['location'] ?? '-').toString();
-    final unit = (product['unit'] ?? 'pcs').toString().trim();
-    final quality = (product['quality'] ?? '').toString().trim();
-    final rawDist = product['distribution_area'];
-    final distributionArea = rawDist is List
-        ? rawDist
-              .map((e) => e.toString().trim())
-              .where((e) => e.isNotEmpty)
-              .join(', ')
-        : (rawDist ?? '').toString().trim();
-    final description = (product['description'] ?? '').toString();
-    final imageUrl = (product['image_url'] ?? product['photo_url'] ?? '')
-        .toString()
-        .trim();
-    final price = product['price'] is num
-        ? (product['price'] as num).toInt()
-        : int.tryParse('${product['price'] ?? 0}') ?? 0;
-    final stock = product['stock'] is num
-        ? (product['stock'] as num).toInt()
-        : int.tryParse('${product['stock'] ?? 0}') ?? 0;
-
-    Map<String, dynamic> bankInfo = const {};
-    if (sellerId.isNotEmpty) {
-      try {
-        bankInfo = await _repository.fetchSellerBankAccount(sellerId);
-      } catch (_) {
-        // Abaikan jika gagal memuat rekening penjual
-      }
-    }
-    if (!mounted) return;
-
-    final orderCreated = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (_) => _DirectOrderSheet(
-        productId: productId,
-        name: name,
-        storeName: (product['_store_name'] ?? '').toString().trim(),
-        location: location,
-        unit: unit,
-        quality: quality,
-        distributionArea: distributionArea,
-        description: description,
-        imageUrl: imageUrl,
-        price: price,
-        stock: stock,
-        bankInfo: bankInfo,
-        repository: _repository,
-        formatRupiah: _formatRupiah,
-      ),
-    );
-
-    if (orderCreated == true && mounted) {
-      await Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => PesananSayaScreen(repository: _repository),
-        ),
-      );
-    }
-  }
-
   Future<void> _kirimPermintaan() async {
     final supabase = Supabase.instance.client;
     final user = supabase.auth.currentUser;
@@ -292,15 +220,17 @@ class _CariProdukScreenState extends State<CariProdukScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: const Color(0xFFF5F5F7),
       appBar: AppBar(
         title: const Text('Produk & Permintaan'),
-        backgroundColor: const Color(0xFF0F4C81),
-        foregroundColor: Colors.white,
+        backgroundColor: Colors.white,
+        foregroundColor: const Color(0xFF111827),
+        elevation: 0,
         bottom: TabBar(
           controller: _tabController,
-          labelColor: Colors.white,
-          unselectedLabelColor: Colors.white70,
-          indicatorColor: Colors.white,
+          labelColor: const Color(0xFF111827),
+          unselectedLabelColor: const Color(0xFF6B7280),
+          indicatorColor: const Color(0xFF111827),
           tabs: const [
             Tab(text: 'Cari Produk'),
             Tab(text: 'Buat Permintaan'),
@@ -504,7 +434,7 @@ class _CariProdukScreenState extends State<CariProdukScreen>
                                     'Rp ${_formatRupiah(price)}/$unitLabel',
                                     style: const TextStyle(
                                       fontWeight: FontWeight.bold,
-                                      color: Color(0xFF0F4C81),
+                                      color: Color(0xFF111827),
                                     ),
                                   ),
                                   const Text(
@@ -575,7 +505,7 @@ class _CariProdukScreenState extends State<CariProdukScreen>
               const SizedBox(height: 20),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0F4C81),
+                  backgroundColor: const Color(0xFF111827),
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 14),
                 ),
@@ -592,350 +522,3 @@ class _CariProdukScreenState extends State<CariProdukScreen>
   }
 }
 
-class _DirectOrderSheet extends StatefulWidget {
-  const _DirectOrderSheet({
-    required this.productId,
-    required this.name,
-    this.storeName = '',
-    required this.location,
-    required this.unit,
-    required this.quality,
-    required this.distributionArea,
-    required this.description,
-    required this.imageUrl,
-    required this.price,
-    required this.stock,
-    required this.bankInfo,
-    required this.repository,
-    required this.formatRupiah,
-  });
-
-  final String productId;
-  final String name;
-  final String storeName;
-  final String location;
-  final String unit;
-  final String quality;
-  final String distributionArea;
-  final String description;
-  final String imageUrl;
-  final int price;
-  final int stock;
-  final Map<String, dynamic> bankInfo;
-  final PembeliRepository repository;
-  final String Function(num amount) formatRupiah;
-
-  @override
-  State<_DirectOrderSheet> createState() => _DirectOrderSheetState();
-}
-
-class _DirectOrderSheetState extends State<_DirectOrderSheet> {
-  final _qtyCtrl = TextEditingController(text: '1');
-  final _addressCtrl = TextEditingController();
-  final _phoneCtrl = TextEditingController();
-  final _notesCtrl = TextEditingController();
-  bool _isOrdering = false;
-  String? _sheetError;
-
-  @override
-  void dispose() {
-    _qtyCtrl.dispose();
-    _addressCtrl.dispose();
-    _phoneCtrl.dispose();
-    _notesCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _submitOrder() async {
-    final parsedQty = int.tryParse(_qtyCtrl.text.trim());
-    if (parsedQty == null || parsedQty < 1) {
-      setState(() => _sheetError = 'Jumlah minimal 1.');
-      return;
-    }
-    if (_addressCtrl.text.trim().isEmpty) {
-      setState(() => _sheetError = 'Alamat pengiriman wajib diisi.');
-      return;
-    }
-    if (_phoneCtrl.text.trim().isEmpty) {
-      setState(() => _sheetError = 'Nomor HP wajib diisi.');
-      return;
-    }
-
-    setState(() {
-      _isOrdering = true;
-      _sheetError = null;
-    });
-    try {
-      await widget.repository.createDirectOrder(
-        productId: widget.productId,
-        quantity: parsedQty,
-        shippingAddress: _addressCtrl.text.trim(),
-        phone: _phoneCtrl.text.trim(),
-        notes: _notesCtrl.text.trim(),
-      );
-      if (!mounted) return;
-      FocusScope.of(context).unfocus();
-      Navigator.pop(context, true);
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _isOrdering = false;
-        _sheetError = 'Gagal membuat pesanan: $e';
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final unitLabel = widget.unit.isEmpty ? 'pcs' : widget.unit;
-    final bankName = (widget.bankInfo['bank_name'] ?? '').toString().trim();
-    final accountNumber =
-        (widget.bankInfo['account_number'] ?? '').toString().trim();
-    final accountHolder =
-        (widget.bankInfo['account_holder'] ?? '').toString().trim();
-    final hasBank = bankName.isNotEmpty && accountNumber.isNotEmpty;
-
-    final qty = int.tryParse(_qtyCtrl.text.trim()) ?? 1;
-    final safeQty = qty < 1 ? 1 : qty;
-    final total = widget.price * safeQty;
-
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        20,
-        20,
-        MediaQuery.viewInsetsOf(context).bottom + 24,
-      ),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (widget.imageUrl.isNotEmpty) ...[
-              ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: Image.network(
-                  widget.imageUrl,
-                  height: 160,
-                  width: double.infinity,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                ),
-              ),
-              const SizedBox(height: 12),
-            ],
-            Text(
-              widget.name,
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            if (widget.storeName.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Row(
-                children: [
-                  const Icon(
-                    Icons.storefront_outlined,
-                    size: 15,
-                    color: Color(0xFF0F4C81),
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    widget.storeName,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFF0F4C81),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-            const SizedBox(height: 4),
-            Text(
-              'Rp ${widget.formatRupiah(widget.price)}/$unitLabel  •  Lokasi: ${widget.location}  •  Stok: ${widget.stock} $unitLabel',
-              style: const TextStyle(fontSize: 13, color: Colors.black54),
-            ),
-            if (widget.quality.isNotEmpty ||
-                widget.distributionArea.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text(
-                [
-                  if (widget.quality.isNotEmpty) 'Kualitas: ${widget.quality}',
-                  if (widget.distributionArea.isNotEmpty)
-                    'Distribusi: ${widget.distributionArea}',
-                ].join('  •  '),
-                style: const TextStyle(fontSize: 12, color: Colors.black54),
-              ),
-            ],
-            if (widget.description.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(widget.description, style: const TextStyle(fontSize: 13)),
-            ],
-            const SizedBox(height: 16),
-            TextField(
-              controller: _qtyCtrl,
-              keyboardType: TextInputType.number,
-              onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(
-                labelText: 'Jumlah Beli ($unitLabel)',
-                border: const OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _addressCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Alamat Pengiriman',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _phoneCtrl,
-              keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(
-                labelText: 'Nomor HP',
-                hintText: 'Contoh: 081234567890',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _notesCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Catatan untuk penjual (opsional)',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-              ),
-              child: hasBank
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Rekening Tujuan Transfer Penjual',
-                          style: TextStyle(fontSize: 12, color: Colors.black54),
-                        ),
-                        const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                '$bankName • $accountNumber',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 14,
-                                ),
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: 'Salin no. rekening',
-                              visualDensity: VisualDensity.compact,
-                              icon: const Icon(Icons.copy, size: 18),
-                              onPressed: () {
-                                Clipboard.setData(
-                                  ClipboardData(text: accountNumber),
-                                );
-                                setState(() {
-                                  _sheetError = null;
-                                });
-                                ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Nomor rekening disalin.'),
-                                  ),
-                                );
-                              },
-                            ),
-                          ],
-                        ),
-                        if (accountHolder.isNotEmpty)
-                          Text(
-                            'a.n. $accountHolder',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: Colors.black54,
-                            ),
-                          ),
-                      ],
-                    )
-                  : const Text(
-                      'Penjual belum mengisi nomor rekening (tetap bisa lanjut simulasi pembayaran).',
-                      style: TextStyle(fontSize: 12, color: Colors.black54),
-                    ),
-            ),
-            if (_sheetError != null) ...[
-              const SizedBox(height: 10),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFEF2F2),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: const Color(0xFFFECACA)),
-                ),
-                child: Text(
-                  _sheetError!,
-                  style: const TextStyle(
-                    color: Color(0xFFB91C1C),
-                    fontSize: 12,
-                  ),
-                ),
-              ),
-            ],
-            const SizedBox(height: 16),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  'Total Pembayaran',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-                Text(
-                  'Rp ${widget.formatRupiah(total)}',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF0F4C81),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF0F4C81),
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                ),
-                onPressed: (_isOrdering || widget.stock <= 0)
-                    ? null
-                    : _submitOrder,
-                child: _isOrdering
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : Text(widget.stock <= 0 ? 'Stok Habis' : 'Buat Pesanan'),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}

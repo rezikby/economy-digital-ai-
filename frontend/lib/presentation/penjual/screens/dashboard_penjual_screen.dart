@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../shared/ai_chat_sheet.dart';
 import '../../shared/complaint_widgets.dart';
+import '../../shared/customer_service_screen.dart';
 import '../../shared/notification_bell_button.dart';
 import '../../shared/user_profile_view.dart';
 import '../penjual_routes.dart';
@@ -366,7 +367,7 @@ class _DashboardPenjualScreenState extends State<DashboardPenjualScreen> {
                                   (alert) => ListTile(
                                     contentPadding: EdgeInsets.zero,
                                     leading: CircleAvatar(
-                                      backgroundColor: const Color(0xFFE8EDFD),
+                                      backgroundColor: const Color(0xFFF3F4F6),
                                       child: Icon(
                                         alert.icon,
                                         color: _primary,
@@ -441,7 +442,7 @@ class _DashboardPenjualScreenState extends State<DashboardPenjualScreen> {
           bottomNavigationBar: NavigationBar(
             selectedIndex: _selectedTab,
             backgroundColor: Colors.white,
-            indicatorColor: const Color(0xFFDBEAFE),
+            indicatorColor: const Color(0xFFE5E7EB),
             onDestinationSelected: (idx) => setState(() => _selectedTab = idx),
             destinations: const [
               NavigationDestination(
@@ -494,6 +495,7 @@ class _DashboardPenjualScreenState extends State<DashboardPenjualScreen> {
         roleLabel: 'Penjual',
         displayName: fullName,
         email: email,
+        avatarUrl: profile?['avatar_url']?.toString(),
         phone: phone,
         accountStatus: accountStatus,
         accentColor: _primary,
@@ -570,7 +572,7 @@ class _DashboardPenjualScreenState extends State<DashboardPenjualScreen> {
             child: Row(
               children: [
                 const CircleAvatar(
-                  backgroundColor: Color(0xFFEFF6FF),
+                  backgroundColor: Color(0xFFF3F4F6),
                   child: Icon(Icons.account_balance_outlined, color: _primary),
                 ),
                 const SizedBox(width: 12),
@@ -596,6 +598,53 @@ class _DashboardPenjualScreenState extends State<DashboardPenjualScreen> {
                   style: FilledButton.styleFrom(backgroundColor: _primary),
                   onPressed: _openBankAccountDialog,
                   child: const Text('Atur'),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: Row(
+              children: [
+                const CircleAvatar(
+                  backgroundColor: Color(0xFFF3F4F6),
+                  child: Icon(Icons.headset_mic_outlined, color: _primary),
+                ),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Customer Service (CS)',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: _ink,
+                        ),
+                      ),
+                      Text(
+                        'Ajukan bantuan toko atau kendala ke Super Admin.',
+                        style: TextStyle(fontSize: 12, color: Colors.black54),
+                      ),
+                    ],
+                  ),
+                ),
+                FilledButton(
+                  style: FilledButton.styleFrom(backgroundColor: _primary),
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          const CustomerServiceScreen(isAdmin: false),
+                    ),
+                  ),
+                  child: const Text('Buka'),
                 ),
               ],
             ),
@@ -919,7 +968,7 @@ class _MenuCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, color: const Color(0xFF456BE8), size: 28),
+            Icon(icon, color: const Color(0xFF111827), size: 28),
             const SizedBox(height: 10),
             Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
             Text(

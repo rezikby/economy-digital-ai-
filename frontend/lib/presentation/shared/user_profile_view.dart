@@ -8,12 +8,13 @@ class UserProfileView extends StatefulWidget {
     required this.displayName,
     required this.email,
     required this.accountStatus,
+    this.avatarUrl,
     this.phone,
     this.defaultAddress,
     this.showDefaultAddress = false,
     this.userId,
     this.canEdit = true,
-    this.accentColor = const Color(0xFF2563EB),
+    this.accentColor = const Color(0xFF111827),
     this.extraActions = const [],
     this.onProfileUpdated,
     this.onLogout,
@@ -23,6 +24,7 @@ class UserProfileView extends StatefulWidget {
   final String displayName;
   final String email;
   final String accountStatus;
+  final String? avatarUrl;
   final String? phone;
   final String? defaultAddress;
   final bool showDefaultAddress;
@@ -38,11 +40,11 @@ class UserProfileView extends StatefulWidget {
 }
 
 class _UserProfileViewState extends State<UserProfileView> {
-  static const _navy = Color(0xFF0F2D6B);
-  static const _ink = Color(0xFF1E293B);
-  static const _muted = Color(0xFF64748B);
-  static const _border = Color(0xFFE2E8F0);
-  static const _softBg = Color(0xFFF4F7FC);
+  static const _black = Color(0xFF111827);
+  static const _ink = Color(0xFF1F2937);
+  static const _muted = Color(0xFF6B7280);
+  static const _border = Color(0xFFE5E7EB);
+  static const _softBg = Color(0xFFF3F4F6);
 
   late final TextEditingController _nameCtrl;
   late final TextEditingController _phoneCtrl;
@@ -77,13 +79,6 @@ class _UserProfileViewState extends State<UserProfileView> {
     _phoneCtrl.dispose();
     _addressCtrl.dispose();
     super.dispose();
-  }
-
-  String _initials(String name) {
-    final parts = name.trim().split(RegExp(r'\s+')).where((e) => e.isNotEmpty).toList();
-    if (parts.isEmpty) return 'U';
-    if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
-    return (parts.first.substring(0, 1) + parts[1].substring(0, 1)).toUpperCase();
   }
 
   Future<void> _saveProfile() async {
@@ -136,211 +131,177 @@ class _UserProfileViewState extends State<UserProfileView> {
     }
   }
 
+  Widget _buildDefaultAvatar() {
+    final hasPhoto =
+        widget.avatarUrl != null && widget.avatarUrl!.trim().isNotEmpty;
+    return Container(
+      width: 84,
+      height: 84,
+      decoration: BoxDecoration(
+        color: const Color(0xFFE5E7EB),
+        shape: BoxShape.circle,
+        border: Border.all(color: const Color(0xFFD1D5DB), width: 2),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: hasPhoto
+          ? Image.network(
+              widget.avatarUrl!.trim(),
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => const Icon(
+                Icons.person_rounded,
+                size: 46,
+                color: Color(0xFF6B7280),
+              ),
+            )
+          : const Icon(
+              Icons.person_rounded,
+              size: 46,
+              color: Color(0xFF6B7280),
+            ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isActive = widget.accountStatus.toUpperCase() == 'ACTIVE';
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 96),
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
+          constraints: const BoxConstraints(maxWidth: 600),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Header kartu profil
+              // Header Profil Minimalis Hitam-Putih dengan Avatar Orang Abu-Abu Default
               Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [widget.accentColor, _navy],
-                  ),
-                  borderRadius: BorderRadius.circular(18),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x1F0F2D6B),
-                      blurRadius: 20,
-                      offset: Offset(0, 8),
-                    ),
-                  ],
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 24,
                 ),
-                child: Row(
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: _border),
+                ),
+                child: Column(
                   children: [
-                    CircleAvatar(
-                      radius: 32,
-                      backgroundColor: Colors.white,
-                      child: Text(
-                        _initials(widget.displayName),
-                        style: TextStyle(
-                          color: widget.accentColor,
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                        ),
+                    _buildDefaultAvatar(),
+                    const SizedBox(height: 14),
+                    Text(
+                      widget.displayName,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: _black,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            widget.displayName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            widget.email.isEmpty ? '-' : widget.email,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Color(0xFFDCE7FF),
-                              fontSize: 13,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 6,
-                            children: [
-                              _BadgePill(
-                                label: widget.roleLabel,
-                                bg: const Color(0x33FFFFFF),
-                                fg: Colors.white,
-                              ),
-                              _BadgePill(
-                                label: widget.accountStatus,
-                                bg: isActive
-                                    ? const Color(0xFFDCFCE7)
-                                    : const Color(0xFFFEE2E2),
-                                fg: isActive
-                                    ? const Color(0xFF166534)
-                                    : const Color(0xFF991B1B),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
+                    const SizedBox(height: 4),
+                    Text(
+                      widget.email.isEmpty ? '-' : widget.email,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: _muted, fontSize: 13.5),
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        _MonoBadge(
+                          label: widget.roleLabel,
+                          filled: true,
+                        ),
+                        _MonoBadge(
+                          label: isActive ? 'Akun Aktif' : widget.accountStatus,
+                          filled: false,
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
               const SizedBox(height: 16),
-              // Kartu Informasi & Edit Profil
+              // Bagian Detail Akun
               Container(
-                padding: const EdgeInsets.all(18),
+                padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(20),
                   border: Border.all(color: _border),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const Text(
-                      'Informasi Akun',
+                      'Informasi Pribadi',
                       style: TextStyle(
-                        color: _navy,
+                        color: _black,
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Kelola data identitas dan kontak akun Anda.',
+                      style: TextStyle(color: _muted, fontSize: 12.5),
+                    ),
+                    const SizedBox(height: 16),
                     if (widget.canEdit) ...[
-                      TextField(
+                      _buildInput(
                         controller: _nameCtrl,
-                        decoration: InputDecoration(
-                          labelText: 'Nama Lengkap',
-                          prefixIcon: const Icon(Icons.person_outline, size: 20),
-                          filled: true,
-                          fillColor: _softBg,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(color: _border),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(color: _border),
-                          ),
-                        ),
+                        label: 'Nama Lengkap',
+                        icon: Icons.person_outline_rounded,
                       ),
                       const SizedBox(height: 12),
-                      TextField(
+                      _buildInput(
                         controller: _phoneCtrl,
+                        label: 'Nomor HP / WhatsApp',
+                        hint: 'Contoh: 081234567890',
+                        icon: Icons.phone_outlined,
                         keyboardType: TextInputType.phone,
-                        decoration: InputDecoration(
-                          labelText: 'Nomor HP / WhatsApp',
-                          hintText: 'Contoh: 081234567890',
-                          prefixIcon: const Icon(Icons.phone_outlined, size: 20),
-                          filled: true,
-                          fillColor: _softBg,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(color: _border),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(color: _border),
-                          ),
-                        ),
                       ),
                       if (widget.showDefaultAddress) ...[
                         const SizedBox(height: 12),
-                        TextField(
+                        _buildInput(
                           controller: _addressCtrl,
+                          label: 'Alamat Pengiriman Default',
+                          hint: 'Otomatis terisi saat pesan produk',
+                          icon: Icons.location_on_outlined,
                           maxLines: 2,
-                          decoration: InputDecoration(
-                            labelText: 'Alamat Pengiriman Default',
-                            hintText: 'Otomatis terisi saat pesan produk',
-                            prefixIcon: const Icon(
-                              Icons.location_on_outlined,
-                              size: 20,
-                            ),
-                            filled: true,
-                            fillColor: _softBg,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: const BorderSide(color: _border),
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: const BorderSide(color: _border),
-                            ),
-                          ),
                         ),
                       ],
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 14),
+                      const Divider(color: _border, height: 1),
+                      const SizedBox(height: 10),
                       _InfoRow(label: 'Email', value: widget.email),
                       _InfoRow(label: 'Peran', value: widget.roleLabel),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 16),
                       SizedBox(
-                        height: 46,
-                        child: FilledButton.icon(
+                        height: 48,
+                        child: FilledButton(
                           style: FilledButton.styleFrom(
-                            backgroundColor: widget.accentColor,
+                            backgroundColor: _black,
+                            foregroundColor: Colors.white,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
                           ),
                           onPressed: _isSaving ? null : _saveProfile,
-                          icon: _isSaving
+                          child: _isSaving
                               ? const SizedBox(
-                                  width: 16,
-                                  height: 16,
+                                  width: 18,
+                                  height: 18,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
                                     color: Colors.white,
                                   ),
                                 )
-                              : const Icon(Icons.save_outlined, size: 18),
-                          label: const Text('Simpan Perubahan'),
+                              : const Text(
+                                  'Simpan Perubahan',
+                                  style: TextStyle(fontWeight: FontWeight.w700),
+                                ),
                         ),
                       ),
                     ] else ...[
@@ -355,24 +316,24 @@ class _UserProfileViewState extends State<UserProfileView> {
                 ),
               ),
               if (widget.extraActions.isNotEmpty) ...[
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
                 ...widget.extraActions,
               ],
               if (widget.onLogout != null) ...[
-                const SizedBox(height: 16),
+                const SizedBox(height: 20),
                 SizedBox(
                   height: 48,
                   child: OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFFDC2626),
-                      side: const BorderSide(color: Color(0xFFFECACA)),
-                      backgroundColor: const Color(0xFFFEF2F2),
+                      foregroundColor: _black,
+                      side: const BorderSide(color: Color(0xFFD1D5DB)),
+                      backgroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
                       ),
                     ),
                     onPressed: widget.onLogout,
-                    icon: const Icon(Icons.logout_rounded, size: 19),
+                    icon: const Icon(Icons.logout_rounded, size: 18),
                     label: const Text(
                       'Keluar dari Akun',
                       style: TextStyle(fontWeight: FontWeight.w700),
@@ -386,33 +347,65 @@ class _UserProfileViewState extends State<UserProfileView> {
       ),
     );
   }
+
+  Widget _buildInput({
+    required TextEditingController controller,
+    required String label,
+    required IconData icon,
+    String? hint,
+    TextInputType? keyboardType,
+    int maxLines = 1,
+  }) {
+    return TextField(
+      controller: controller,
+      keyboardType: keyboardType,
+      maxLines: maxLines,
+      style: const TextStyle(color: _ink, fontSize: 14),
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: hint,
+        labelStyle: const TextStyle(color: _muted),
+        prefixIcon: Icon(icon, size: 20, color: _muted),
+        filled: true,
+        fillColor: _softBg,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: _border),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: _border),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: _black, width: 1.4),
+        ),
+      ),
+    );
+  }
 }
 
-class _BadgePill extends StatelessWidget {
-  const _BadgePill({
-    required this.label,
-    required this.bg,
-    required this.fg,
-  });
+class _MonoBadge extends StatelessWidget {
+  const _MonoBadge({required this.label, required this.filled});
 
   final String label;
-  final Color bg;
-  final Color fg;
+  final bool filled;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       decoration: BoxDecoration(
-        color: bg,
+        color: filled ? const Color(0xFF111827) : const Color(0xFFF3F4F6),
         borderRadius: BorderRadius.circular(20),
+        border: filled ? null : Border.all(color: const Color(0xFFE5E7EB)),
       ),
       child: Text(
         label,
         style: TextStyle(
-          color: fg,
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
+          color: filled ? Colors.white : const Color(0xFF374151),
+          fontSize: 11.5,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );
@@ -433,7 +426,7 @@ class _InfoRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 110,
+            width: 100,
             child: Text(
               label,
               style: const TextStyle(
@@ -446,7 +439,7 @@ class _InfoRow extends StatelessWidget {
             child: Text(
               value.isEmpty ? '-' : value,
               style: const TextStyle(
-                color: _UserProfileViewState._ink,
+                color: _UserProfileViewState._black,
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
               ),

@@ -14,9 +14,9 @@ class KomplainPembeliScreen extends StatefulWidget {
 }
 
 class _KomplainPembeliScreenState extends State<KomplainPembeliScreen> {
-  static const _bg = Color(0xFFF0F3F8);
-  static const _primary = Color(0xFF2563EB);
-  static const _ink = Color(0xFF0F2D6B);
+  static const _bg = Color(0xFFF5F5F7);
+  static const _primary = Color(0xFF111827);
+  static const _ink = Color(0xFF111827);
 
   static const _filters = <(String, String)>[
     ('ALL', 'Semua'),

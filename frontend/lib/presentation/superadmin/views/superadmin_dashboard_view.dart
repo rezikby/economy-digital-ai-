@@ -337,56 +337,6 @@ class _AdminDashboardViewState extends State<_AdminDashboardView> {
           : AppBar(
               backgroundColor: _bgSurface,
               foregroundColor: _textPrimary,
-<<<<<<< Updated upstream
-              title: Text(_selectedSection),
-              actions: [
-                NotificationBellButton(
-                  iconColor: _textPrimary,
-                  repository: NotificationRepository(
-                    backendApiUrl: widget.backendApiUrl,
-                    accessTokenProvider: () =>
-                        widget.authService.currentAccessToken,
-                  ),
-                  onOpenComplaint: (complaintId) {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => ComplaintThreadScreen(
-                          complaintId: complaintId,
-                          role: 'superadmin',
-                          accentColor: _navy,
-                          repository: ComplaintRepository(
-                            backendApiUrl: widget.backendApiUrl,
-                            accessTokenProvider: () =>
-                                widget.authService.currentAccessToken,
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-                IconButton(
-                  tooltip: 'Profil Super Admin',
-                  onPressed: () {
-                    setState(() => _selectedSection = 'Profil');
-                    widget.controller.setDashboardVisible(false);
-                  },
-                  icon: CircleAvatar(
-                    radius: 15,
-                    backgroundColor: _surface,
-                    child: Text(
-                      widget.identity.email.isEmpty
-                          ? 'A'
-                          : widget.identity.email.substring(0, 1).toUpperCase(),
-                      style: const TextStyle(
-                        color: _navy,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-=======
               toolbarHeight: 72,
               elevation: 0,
               scrolledUnderElevation: 0,
@@ -427,7 +377,6 @@ class _AdminDashboardViewState extends State<_AdminDashboardView> {
                     ),
                   ),
                 ),
->>>>>>> Stashed changes
               ],
             ),
       drawer: hasPersistentSidebar
@@ -529,36 +478,6 @@ class _AdminDashboardViewState extends State<_AdminDashboardView> {
     );
     return Column(
       children: [
-<<<<<<< Updated upstream
-        if (isWide)
-          _DashboardTopBar(
-            email: widget.identity.email,
-            onProfileTap: () => _selectSection('Profil'),
-            notificationBell: NotificationBellButton(
-              iconColor: _textPrimary,
-              repository: NotificationRepository(
-                backendApiUrl: widget.backendApiUrl,
-                accessTokenProvider: () =>
-                    widget.authService.currentAccessToken,
-              ),
-              onOpenComplaint: (complaintId) {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => ComplaintThreadScreen(
-                      complaintId: complaintId,
-                      role: 'superadmin',
-                      accentColor: _navy,
-                      repository: ComplaintRepository(
-                        backendApiUrl: widget.backendApiUrl,
-                        accessTokenProvider: () =>
-                            widget.authService.currentAccessToken,
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-=======
         if (hasPersistentSidebar)
           _DashboardTopBar(
             identity: widget.identity,
@@ -573,7 +492,6 @@ class _AdminDashboardViewState extends State<_AdminDashboardView> {
             onSearchClose: _closeSearch,
             onSearchChanged: _onSearchChanged,
             onSearchSubmitted: _onSearchSubmitted,
->>>>>>> Stashed changes
           ),
         Expanded(
           child: _selectedSection == 'Dashboard'
@@ -668,47 +586,6 @@ class _AdminDashboardViewState extends State<_AdminDashboardView> {
     );
   }
 
-<<<<<<< Updated upstream
-  Widget _buildModuleScreen() => switch (_selectedSection) {
-    'Pengguna' => SuperAdminUsersScreen(
-      backendApiUrl: widget.backendApiUrl,
-      accessTokenProvider: () => widget.authService.currentAccessToken,
-      repository: widget.usersRepository,
-    ),
-    'Pengajuan Seller' => SuperAdminSellerApplicationsScreen(
-      backendApiUrl: widget.backendApiUrl,
-      accessTokenProvider: () => widget.authService.currentAccessToken,
-      repository: widget.sellerApplicationsRepository,
-    ),
-    'Transaksi' => const SuperAdminTransactionsScreen(),
-    'Komplain' => SuperAdminComplaintsScreen(
-      backendApiUrl: widget.backendApiUrl,
-      accessTokenProvider: () => widget.authService.currentAccessToken,
-    ),
-    'Monitoring AI' => const SuperAdminAiMonitoringScreen(),
-    'Persetujuan AI' => const SuperAdminAiApprovalsScreen(),
-    'Kebijakan AI' => const SuperAdminAiPoliciesScreen(),
-    'Audit Log' => SuperAdminAuditLogScreen(
-      backendApiUrl: widget.backendApiUrl,
-      accessTokenProvider: () => widget.authService.currentAccessToken,
-    ),
-    'Kesehatan Sistem' => const SuperAdminSystemHealthScreen(),
-    'Profil' => UserProfileView(
-      roleLabel: 'Super Admin',
-      displayName: widget.identity.displayName,
-      email: widget.identity.email,
-      accountStatus: 'ACTIVE',
-      userId: widget.identity.id,
-      canEdit: false,
-      accentColor: _navy,
-      onLogout: _signOut,
-    ),
-    _ => SuperAdminModulePlaceholder(
-      title: _selectedSection,
-      icon: _DashboardNavigation.iconFor(_selectedSection),
-    ),
-  };
-=======
   Widget _buildModuleScreen() => Theme(
     data: SuperAdminUiTheme.forModule(Theme.of(context)),
     child: switch (_selectedSection) {
@@ -743,13 +620,28 @@ class _AdminDashboardViewState extends State<_AdminDashboardView> {
         accessTokenProvider: () => widget.authService.currentAccessToken,
       ),
       'Kesehatan Sistem' => const SuperAdminSystemHealthScreen(),
+      'Customer Service' => CustomerServiceScreen(
+        isAdmin: true,
+        embedded: true,
+        backendApiUrl: widget.backendApiUrl,
+        accessTokenProvider: () => widget.authService.currentAccessToken,
+      ),
+      'Profil' => UserProfileView(
+        roleLabel: 'Super Admin',
+        displayName: widget.identity.displayName,
+        email: widget.identity.email,
+        accountStatus: 'ACTIVE',
+        userId: widget.identity.id,
+        canEdit: false,
+        accentColor: _navy,
+        onLogout: _signOut,
+      ),
       _ => SuperAdminModulePlaceholder(
         title: _selectedSection,
         icon: _DashboardNavigation.iconFor(_selectedSection),
       ),
     },
   );
->>>>>>> Stashed changes
 }
 
 class _DraggableAiChat extends StatefulWidget {

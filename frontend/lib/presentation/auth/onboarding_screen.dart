@@ -12,23 +12,24 @@ class OnboardingScreen extends StatefulWidget {
 
 class _IntroSlide {
   const _IntroSlide({
+    required this.stepLabel,
     required this.title,
     required this.description,
-    required this.imageAsset,
-    required this.blobColor,
+    required this.icon,
   });
 
+  final String stepLabel;
   final String title;
   final String description;
-  final String imageAsset;
-  final Color blobColor;
+  final IconData icon;
 }
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
-  static const _primary = Color(0xFF2563EB);
-  static const _navy = Color(0xFF0F2D6B);
-  static const _ink = Color(0xFF1E293B);
-  static const _muted = Color(0xFF64748B);
+  static const _black = Color(0xFF111827);
+  static const _ink = Color(0xFF1F2937);
+  static const _muted = Color(0xFF6B7280);
+  static const _border = Color(0xFFE5E7EB);
+  static const _soft = Color(0xFFF3F4F6);
 
   final _pageController = PageController();
   int _currentPage = 0;
@@ -36,25 +37,25 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   static const _slides = [
     _IntroSlide(
-      title: 'Belanja dari Toko Lokal',
+      stepLabel: '01 / 03',
+      title: 'Belanja Langsung dari Toko Lokal',
       description:
-          'Temukan produk segar & UMKM terdekat dengan harga jujur dan transparan.',
-      imageAsset: 'assets/images/intro_slide1.jpg',
-      blobColor: Color(0xFFEFF6FF),
+          'Temukan produk segar dan UMKM terdekat dengan harga jujur dan transparan.',
+      icon: Icons.storefront_outlined,
     ),
     _IntroSlide(
-      title: 'Dibantu AI Pintar',
+      stepLabel: '02 / 03',
+      title: 'Dibantu AI Assistant',
       description:
-          'Cari barang, cocokkan permintaan, hingga pesan langsung lewat AI Assistant.',
-      imageAsset: 'assets/images/intro_slide2.jpg',
-      blobColor: Color(0xFFF0F9FF),
+          'Cari barang, cocokkan permintaan, hingga kelola toko lebih cepat dengan AI.',
+      icon: Icons.auto_awesome_outlined,
     ),
     _IntroSlide(
-      title: 'Kirim Cepat & Aman',
+      stepLabel: '03 / 03',
+      title: 'Kirim Cepat & Terpantau',
       description:
-          'Pantau pembayaran dan nomor resi hingga paket tiba di depan rumahmu.',
-      imageAsset: 'assets/images/intro_slide3.jpg',
-      blobColor: Color(0xFFEEF2FF),
+          'Pantau pembayaran, resi, dan posisi pengiriman hingga paket tiba di tujuan.',
+      icon: Icons.local_shipping_outlined,
     ),
   ];
 
@@ -105,25 +106,27 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         child: Center(
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxWidth: isTablet ? 520 : double.infinity,
+              maxWidth: isTablet ? 500 : double.infinity,
             ),
             child: Padding(
               padding: EdgeInsets.symmetric(
                 horizontal: isTablet ? 36 : 24,
-                vertical: 14,
+                vertical: 16,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      // Logo Nusaniaga saja (diperbesar, tanpa teks tambahan)
-                      Image.asset(
-                        'assets/images/logo_nusaniaga.png',
-                        height: isTablet ? 52 : 44,
-                        fit: BoxFit.contain,
+                      const Text(
+                        'NUSA NIAGA',
+                        style: TextStyle(
+                          color: _black,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.4,
+                        ),
                       ),
                       if (!isLastPage)
                         TextButton(
@@ -156,29 +159,29 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       return AnimatedContainer(
                         duration: const Duration(milliseconds: 240),
                         margin: const EdgeInsets.symmetric(horizontal: 4),
-                        width: active ? 26 : 8,
-                        height: 8,
+                        width: active ? 28 : 8,
+                        height: 6,
                         decoration: BoxDecoration(
-                          color: active ? _primary : const Color(0xFFDCE4F5),
+                          color: active ? _black : const Color(0xFFD1D5DB),
                           borderRadius: BorderRadius.circular(8),
                         ),
                       );
                     }),
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 22),
                   if (!isLastPage) ...[
                     SizedBox(
                       height: 52,
                       child: FilledButton(
                         onPressed: _nextPage,
                         style: FilledButton.styleFrom(
-                          backgroundColor: _primary,
+                          backgroundColor: _black,
                           foregroundColor: Colors.white,
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
+                            borderRadius: BorderRadius.circular(14),
                           ),
                           textStyle: const TextStyle(
-                            fontSize: 16,
+                            fontSize: 15,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -196,15 +199,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           vertical: 6,
                         ),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF4F7FC),
+                          color: _soft,
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                          border: Border.all(color: _border),
                         ),
                         child: Row(
                           children: [
                             Checkbox(
                               value: _agreed,
-                              activeColor: _primary,
+                              activeColor: _black,
                               onChanged: (v) =>
                                   setState(() => _agreed = v ?? false),
                             ),
@@ -221,17 +224,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     const SizedBox(height: 12),
                     SizedBox(
                       height: 52,
-                      child: ElevatedButton(
+                      child: FilledButton(
                         onPressed: _agreed ? _openLogin : null,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: _primary,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: _black,
                           foregroundColor: Colors.white,
-                          elevation: 0,
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
+                            borderRadius: BorderRadius.circular(14),
                           ),
                           textStyle: const TextStyle(
-                            fontSize: 16,
+                            fontSize: 15,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -244,30 +246,31 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       children: [
                         const Text(
                           'Belum punya akun? ',
-                          style: TextStyle(color: _ink, fontSize: 13),
+                          style: TextStyle(color: _muted, fontSize: 13),
                         ),
                         GestureDetector(
                           onTap: _agreed ? _openRegister : null,
                           child: Text(
                             'Daftar',
                             style: TextStyle(
-                              color: _agreed ? _primary : _muted,
+                              color: _agreed ? _black : _muted,
                               fontSize: 13,
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w800,
+                              decoration: TextDecoration.underline,
                             ),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 6),
                     TextButton(
                       onPressed: () =>
                           Navigator.of(context).pushNamed('/admin/login'),
                       child: const Text(
                         'Masuk sebagai Super Admin',
                         style: TextStyle(
-                          color: _primary,
-                          fontSize: 13,
+                          color: _muted,
+                          fontSize: 12.5,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -283,33 +286,43 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Widget _buildSlide(_IntroSlide slide, bool isTablet) {
-    final artSize = isTablet ? 310.0 : 275.0;
-
     return Center(
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            SizedBox(
-              width: artSize,
-              height: artSize,
-              child: Image.asset(
-                slide.imageAsset,
-                fit: BoxFit.contain,
+            Container(
+              width: 88,
+              height: 88,
+              decoration: BoxDecoration(
+                color: _soft,
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: _border),
+              ),
+              child: Icon(slide.icon, size: 40, color: _black),
+            ),
+            const SizedBox(height: 20),
+            Text(
+              slide.stepLabel,
+              style: const TextStyle(
+                color: _muted,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 1.5,
               ),
             ),
-            const SizedBox(height: 22),
+            const SizedBox(height: 10),
             Text(
               slide.title,
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: _navy,
+                color: _black,
                 fontSize: isTablet ? 26 : 23,
                 fontWeight: FontWeight.w800,
                 height: 1.2,
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Text(
@@ -318,7 +331,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 style: const TextStyle(
                   color: _muted,
                   fontSize: 14.5,
-                  height: 1.5,
+                  height: 1.55,
                 ),
               ),
             ),

@@ -15,12 +15,12 @@ class RegisterScreen extends StatefulWidget {
 }
 
 class _RegisterScreenState extends State<RegisterScreen> {
-  static const _primary = Color(0xFF2563EB);
-  static const _navy = Color(0xFF0F2D6B);
-  static const _softBg = Color(0xFFF4F7FC);
-  static const _border = Color(0xFFDDE5F4);
-  static const _ink = Color(0xFF1E293B);
-  static const _muted = Color(0xFF64748B);
+  static const _primary = Color(0xFF111827);
+  static const _navy = Color(0xFF111827);
+  static const _softBg = Color(0xFFF5F5F7);
+  static const _border = Color(0xFFE5E7EB);
+  static const _ink = Color(0xFF1F2937);
+  static const _muted = Color(0xFF6B7280);
 
   final _formKey = GlobalKey<FormState>();
   final _otpFormKey = GlobalKey<FormState>();
@@ -234,11 +234,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     ),
                   ),
                   const SizedBox(height: 6),
-                  Center(
-                    child: Image.asset(
-                      'assets/images/logo_nusaniaga.png',
-                      height: isTablet ? 80 : 68,
-                      fit: BoxFit.contain,
+                  const Center(
+                    child: Text(
+                      'NUSA NIAGA',
+                      style: TextStyle(
+                        color: _navy,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 2.0,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 18),

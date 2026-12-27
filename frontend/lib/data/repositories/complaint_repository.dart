@@ -509,6 +509,64 @@ class ComplaintRepository {
     return const {'ok': true};
   }
 
+  Future<Map<String, dynamic>> fetchRefundInfo(String complaintId) async {
+    final uri = Uri.parse(
+      _backendApiUrl,
+    ).resolve('/api/v1/complaints/$complaintId/refund');
+    final response = await _send('GET', uri);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      return const {};
+    }
+    final decoded = jsonDecode(response.body);
+    return decoded is Map<String, dynamic> ? decoded : const {};
+  }
+
+  Future<Map<String, dynamic>> submitBuyerRefundAccount({
+    required String complaintId,
+    required String bankName,
+    required String accountNumber,
+    required String accountHolder,
+  }) async {
+    final uri = Uri.parse(
+      _backendApiUrl,
+    ).resolve('/api/v1/pembeli/complaints/$complaintId/refund-account');
+    final response = await _send(
+      'POST',
+      uri,
+      body: {
+        'bank_name': bankName.trim(),
+        'account_number': accountNumber.trim(),
+        'account_holder': accountHolder.trim(),
+      },
+    );
+    _throwForFailure(response, 'Gagal menyimpan rekening refund');
+    final decoded = jsonDecode(response.body);
+    return decoded is Map<String, dynamic> ? decoded : const {};
+  }
+
+  Future<Map<String, dynamic>> submitSellerRefundProof({
+    required String complaintId,
+    required int amount,
+    required String proofUrl,
+    String note = '',
+  }) async {
+    final uri = Uri.parse(
+      _backendApiUrl,
+    ).resolve('/api/v1/penjual/complaints/$complaintId/refund-proof');
+    final response = await _send(
+      'POST',
+      uri,
+      body: {
+        'amount': amount,
+        'proof_url': proofUrl.trim(),
+        'note': note.trim(),
+      },
+    );
+    _throwForFailure(response, 'Gagal mengirim bukti transfer refund');
+    final decoded = jsonDecode(response.body);
+    return decoded is Map<String, dynamic> ? decoded : const {};
+  }
+
   void _throwForFailure(http.Response response, String fallbackMessage) {
     if (response.statusCode == 401) {
       throw const ComplaintApiException(

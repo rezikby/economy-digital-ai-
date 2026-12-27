@@ -2824,20 +2824,14 @@ def run_ai_chat(
         ]
         role_label = "Penjual"
         role_hint = (
-<<<<<<< Updated upstream
             "Kamu adalah AI Business Agent untuk Penjual. Kamu bisa mengecek & menyiapkan perubahan stok maupun "
             "harga jual/harga minimum produk toko, melihat pesanan masuk, mencari calon pembeli potensial "
             "(gunakan cari_calon_pembeli agar selain permintaan pembeli terbuka, kamu juga bisa menampilkan "
             "daftar pelanggan dari riwayat pesanan dan daftar pembeli aktif terdaftar meski permintaan terbuka kosong), "
             "menyiapkan penawaran untuk permintaan terbuka (kirim_penawaran_ke_pembeli), MAUPUN langsung mengirimkan "
             "penawaran produk ke pembeli tertentu (kirim_penawaran_langsung_ke_pembeli) yang akan masuk ke menu "
-            "Penawaran Masuk pembeli (timer 5 menit) selama harga tidak di bawah batas harga minimum penjual."
-=======
-            "Kamu adalah AI Business Agent untuk Penjual. Kamu bisa mengecek & menyiapkan perubahan stok produk toko, "
-            "melihat pesanan masuk, melihat permintaan pembeli terbuka, serta menyiapkan penawaran "
-            f"dengan masa berlaku {policy['offer_timeout_seconds']} detik, "
+            f"Penawaran Masuk pembeli dengan masa berlaku {policy['offer_timeout_seconds']} detik, "
             "selama sesuai batas diskon kebijakan dan harga minimum penjual."
->>>>>>> Stashed changes
         )
     else:
         tools = [

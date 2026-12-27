@@ -20,11 +20,11 @@ class DetailProdukScreen extends StatefulWidget {
 }
 
 class _DetailProdukScreenState extends State<DetailProdukScreen> {
-  static const _primary = Color(0xFF2563EB);
-  static const _navy = Color(0xFF0F2D6B);
-  static const _muted = Color(0xFF64748B);
-  static const _border = Color(0xFFE2E8F0);
-  static const _bg = Color(0xFFF4F7FC);
+  static const _primary = Color(0xFF111827);
+  static const _navy = Color(0xFF111827);
+  static const _muted = Color(0xFF6B7280);
+  static const _border = Color(0xFFE5E7EB);
+  static const _bg = Color(0xFFF5F5F7);
 
   Map<String, dynamic> _bankInfo = const {};
   bool _loadingBank = true;
@@ -402,8 +402,8 @@ class _DetailProdukScreenState extends State<DetailProdukScreen> {
       backgroundColor: _bg,
       appBar: AppBar(
         title: const Text('Detail Produk'),
-        backgroundColor: _primary,
-        foregroundColor: Colors.white,
+        backgroundColor: Colors.white,
+        foregroundColor: _primary,
         elevation: 0,
       ),
       body: ListView(
@@ -454,25 +454,21 @@ class _DetailProdukScreenState extends State<DetailProdukScreen> {
                     _TagChip(
                       icon: Icons.category_outlined,
                       label: category,
-                      bg: const Color(0xFFEFF6FF),
+                      bg: const Color(0xFFF3F4F6),
                       fg: _primary,
                     ),
                     _TagChip(
                       icon: Icons.inventory_2_outlined,
                       label: stock > 0 ? 'Stok: $stock $unitLabel' : 'Stok Habis',
-                      bg: stock > 0
-                          ? const Color(0xFFDCFCE7)
-                          : const Color(0xFFFEE2E2),
-                      fg: stock > 0
-                          ? const Color(0xFF166534)
-                          : const Color(0xFF991B1B),
+                      bg: const Color(0xFFF3F4F6),
+                      fg: _primary,
                     ),
                     if (quality.isNotEmpty)
                       _TagChip(
                         icon: Icons.verified_outlined,
                         label: 'Kualitas: $quality',
-                        bg: const Color(0xFFFEF3C7),
-                        fg: const Color(0xFF92400E),
+                        bg: const Color(0xFFF3F4F6),
+                        fg: _primary,
                       ),
                   ],
                 ),

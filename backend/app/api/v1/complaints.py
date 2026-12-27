@@ -3,12 +3,18 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel, Field
 
 from app.api.deps import require_roles
 from app.core.security import UserRole
 from app.core.supabase_auth import SupabaseAuthError, verify_superadmin_access_token
 from app.db.supabase import SupabaseAPIError, supabase_service_request
 from app.models.user import User
+from app.services.refund_service import (
+    get_complaint_refund,
+    save_buyer_refund_account,
+    save_seller_refund_proof,
+)
 from app.services.shipment_tracking import add_tracking_event
 from app.schemas.complaint_schema import (
     AdminAttachmentModerateRequest,
@@ -395,6 +401,109 @@ def seller_create_reship_order(
         "order_id": new_order_id,
         "message": "Pesanan pengiriman ulang (Rp 0) berhasil dibuat! Buka Pesanan Masuk → tab Diproses untuk klik Kirim & input resi baru.",
     }
+
+
+class RefundAccountPayload(BaseModel):
+    bank_name: str = Field(min_length=2, max_length=60)
+    account_number: str = Field(min_length=4, max_length=40)
+    account_holder: str = Field(min_length=2, max_length=100)
+
+
+class RefundProofPayload(BaseModel):
+    amount: int = Field(ge=0)
+    proof_url: str = Field(default="", max_length=1000)
+    note: str = Field(default="", max_length=400)
+
+
+@router.get("/complaints/{complaint_id}/refund")
+def get_refund_info(
+    complaint_id: UUID,
+    credentials: HTTPAuthorizationCredentials = Depends(HTTPBearer()),
+):
+    # Dapat diakses pembeli, penjual, maupun superadmin yang sudah login
+    _ = credentials.credentials
+    return get_complaint_refund(str(complaint_id))
+
+
+@router.post("/pembeli/complaints/{complaint_id}/refund-account")
+def buyer_set_refund_account(
+    complaint_id: UUID,
+    payload: RefundAccountPayload,
+    current_user: User = Depends(require_roles(UserRole.PEMBELI, UserRole.PENJUAL)),
+):
+    cid = str(complaint_id)
+    complaints = supabase_service_request(
+        "GET",
+        "rest/v1/complaints",
+        params={"select": "id,buyer_id", "id": f"eq.{cid}", "limit": "1"},
+    )
+    if not isinstance(complaints, list) or not complaints:
+        raise HTTPException(status_code=404, detail="Komplain tidak ditemukan.")
+    if str(complaints[0].get("buyer_id") or "") != str(current_user.id):
+        raise HTTPException(status_code=403, detail="Anda bukan pembeli untuk komplain ini.")
+
+    saved = save_buyer_refund_account(
+        complaint_id=cid,
+        bank_name=payload.bank_name,
+        account_number=payload.account_number,
+        account_holder=payload.account_holder,
+    )
+    try:
+        post_complaint_message(
+            complaint_id=cid,
+            actor_id=str(current_user.id),
+            sender_role="pembeli",
+            payload=ComplaintMessageCreate(
+                body=(
+                    f"Rekening tujuan pengembalian dana (Refund): "
+                    f"{payload.bank_name.strip()} {payload.account_number.strip()} "
+                    f"a.n. {payload.account_holder.strip()}."
+                ),
+                is_internal=False,
+            ),
+        )
+    except Exception:
+        pass
+    return saved
+
+
+@router.post("/penjual/complaints/{complaint_id}/refund-proof")
+def seller_submit_refund_proof(
+    complaint_id: UUID,
+    payload: RefundProofPayload,
+    current_user: User = Depends(require_roles(UserRole.PENJUAL)),
+):
+    cid = str(complaint_id)
+    complaints = supabase_service_request(
+        "GET",
+        "rest/v1/complaints",
+        params={"select": "id,seller_id", "id": f"eq.{cid}", "limit": "1"},
+    )
+    if not isinstance(complaints, list) or not complaints:
+        raise HTTPException(status_code=404, detail="Komplain tidak ditemukan.")
+    if str(complaints[0].get("seller_id") or "") != str(current_user.id):
+        raise HTTPException(status_code=403, detail="Anda bukan penjual untuk komplain ini.")
+
+    saved = save_seller_refund_proof(
+        complaint_id=cid,
+        amount=payload.amount,
+        proof_url=payload.proof_url,
+        note=payload.note,
+    )
+    amount_fmt = f"Rp {payload.amount:,}".replace(",", ".")
+    msg_body = f"Pengembalian dana (Refund) sebesar {amount_fmt} telah ditransfer oleh penjual."
+    if payload.note.strip():
+        msg_body += f" Catatan: {payload.note.strip()}"
+    try:
+        post_complaint_message(
+            complaint_id=cid,
+            actor_id=str(current_user.id),
+            sender_role="penjual",
+            payload=ComplaintMessageCreate(body=msg_body, is_internal=False),
+        )
+    except Exception:
+        pass
+    return saved
 
 
 # ============================================================================

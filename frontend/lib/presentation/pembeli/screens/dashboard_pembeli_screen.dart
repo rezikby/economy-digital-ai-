@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../shared/ai_chat_sheet.dart';
 import '../../shared/complaint_widgets.dart';
+import '../../shared/customer_service_screen.dart';
 import '../../shared/notification_bell_button.dart';
 import '../../shared/user_profile_view.dart';
 import 'ajukan_penjual_screen.dart';
@@ -24,11 +25,11 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
   bool _isLoggingOut = false;
   int _selectedTab = 0;
 
-  static const _bg = Color(0xFFF4F7FC);
-  static const _primary = Color(0xFF2563EB);
-  static const _navy = Color(0xFF0F2D6B);
-  static const _muted = Color(0xFF64748B);
-  static const _border = Color(0xFFE2E8F0);
+  static const _bg = Color(0xFFF5F5F7);
+  static const _primary = Color(0xFF111827);
+  static const _navy = Color(0xFF111827);
+  static const _muted = Color(0xFF6B7280);
+  static const _border = Color(0xFFE5E7EB);
 
   @override
   void initState() {
@@ -91,9 +92,13 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
       appBar: showOuterChrome
           ? AppBar(
               title: Text(_selectedTab == 0 ? 'Beranda Pembeli' : 'Profil Saya'),
-              backgroundColor: _primary,
-              foregroundColor: Colors.white,
+              backgroundColor: Colors.white,
+              foregroundColor: _primary,
               elevation: 0,
+              bottom: const PreferredSize(
+                preferredSize: Size.fromHeight(1),
+                child: Divider(height: 1, color: _border),
+              ),
               actions: [
                 NotificationBellButton(
                   onOpenComplaint: (complaintId) {
@@ -122,7 +127,7 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
                           height: 20,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: Colors.white,
+                            color: _primary,
                           ),
                         )
                       : const Icon(Icons.logout),
@@ -156,7 +161,7 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedTab,
         backgroundColor: Colors.white,
-        indicatorColor: const Color(0xFFDBEAFE),
+        indicatorColor: const Color(0xFFE5E7EB),
         onDestinationSelected: (idx) => setState(() => _selectedTab = idx),
         destinations: const [
           NavigationDestination(
@@ -217,6 +222,7 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
             roleLabel: isSeller ? 'Pembeli • Penjual' : 'Pembeli',
             displayName: fullName,
             email: email,
+            avatarUrl: profile?['avatar_url']?.toString(),
             phone: phone,
             defaultAddress: defaultAddress,
             showDefaultAddress: true,
@@ -225,7 +231,54 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
             onProfileUpdated: _refreshProfile,
             onLogout: _logout,
             extraActions: [
-              if (!isSeller)
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: _border),
+                ),
+                child: Row(
+                  children: [
+                    const CircleAvatar(
+                      backgroundColor: Color(0xFFEFF6FF),
+                      child: Icon(Icons.headset_mic_outlined, color: _primary),
+                    ),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Customer Service (CS)',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: _navy,
+                            ),
+                          ),
+                          Text(
+                            'Ajukan pertanyaan atau kendala langsung ke Admin.',
+                            style: TextStyle(fontSize: 12, color: _muted),
+                          ),
+                        ],
+                      ),
+                    ),
+                    FilledButton(
+                      style: FilledButton.styleFrom(backgroundColor: _primary),
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              const CustomerServiceScreen(isAdmin: false),
+                        ),
+                      ),
+                      child: const Text('Buka'),
+                    ),
+                  ],
+                ),
+              ),
+              if (!isSeller) ...[
+                const SizedBox(height: 12),
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
@@ -271,6 +324,7 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
                     ],
                   ),
                 ),
+              ],
             ],
           );
         }
@@ -280,38 +334,28 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
             children: [
-              // Kartu Sapaan Modern
+              // Kartu Sapaan Minimalis Hitam-Putih dengan Avatar Orang Abu-Abu
               Container(
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [_primary, _navy],
-                  ),
+                  color: Colors.white,
                   borderRadius: BorderRadius.circular(18),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x1F2563EB),
-                      blurRadius: 18,
-                      offset: Offset(0, 8),
-                    ),
-                  ],
+                  border: Border.all(color: _border),
                 ),
                 child: Row(
                   children: [
-                    CircleAvatar(
-                      radius: 26,
-                      backgroundColor: Colors.white,
-                      child: Text(
-                        fullName.isEmpty
-                            ? 'P'
-                            : fullName.substring(0, 1).toUpperCase(),
-                        style: const TextStyle(
-                          color: _primary,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                        ),
+                    Container(
+                      width: 52,
+                      height: 52,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE5E7EB),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: const Color(0xFFD1D5DB)),
+                      ),
+                      child: const Icon(
+                        Icons.person_rounded,
+                        color: Color(0xFF6B7280),
+                        size: 30,
                       ),
                     ),
                     const SizedBox(width: 14),
@@ -324,7 +368,7 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
                             style: const TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w800,
-                              color: Colors.white,
+                              color: _primary,
                             ),
                           ),
                           const SizedBox(height: 4),
@@ -332,7 +376,7 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
                             'Role: Pembeli${isSeller ? ' • Penjual' : ''}  •  $accountStatus',
                             style: const TextStyle(
                               fontSize: 12.5,
-                              color: Color(0xFFDCE7FF),
+                              color: _muted,
                             ),
                           ),
                         ],
@@ -498,23 +542,23 @@ class _MenuCard extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: const Color(0xFFEFF6FF),
+                color: const Color(0xFFF3F4F6),
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: Icon(icon, color: const Color(0xFF2563EB), size: 22),
+              child: Icon(icon, color: const Color(0xFF111827), size: 22),
             ),
             const SizedBox(height: 10),
             Text(
               title,
               style: const TextStyle(
                 fontWeight: FontWeight.w700,
-                color: Color(0xFF0F2D6B),
+                color: Color(0xFF111827),
               ),
             ),
             const SizedBox(height: 2),
             Text(
               subtitle,
-              style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+              style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
             ),
           ],
         ),

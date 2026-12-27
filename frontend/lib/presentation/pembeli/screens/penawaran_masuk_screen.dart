@@ -15,8 +15,8 @@ class PenawaranMasukScreen extends StatefulWidget {
 }
 
 class _PenawaranMasukScreenState extends State<PenawaranMasukScreen> {
-  static const _bg = Color(0xFFF0F3F8);
-  static const _primary = Color(0xFF456BE8);
+  static const _bg = Color(0xFFF5F5F7);
+  static const _primary = Color(0xFF111827);
   static const _ink = Color(0xFF1E293B);
 
   late final PembeliRepository _repository;

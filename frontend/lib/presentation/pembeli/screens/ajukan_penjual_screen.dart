@@ -81,7 +81,7 @@ class _AjukanPenjualScreenState extends State<AjukanPenjualScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Aktifkan Mode Penjual'),
-        backgroundColor: const Color(0xFF456BE8),
+        backgroundColor: const Color(0xFF111827),
         foregroundColor: Colors.white,
       ),
       body: ListView(
@@ -137,7 +137,7 @@ class _AjukanPenjualScreenState extends State<AjukanPenjualScreen> {
           const SizedBox(height: 20),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF456BE8),
+              backgroundColor: const Color(0xFF111827),
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(vertical: 14),
             ),

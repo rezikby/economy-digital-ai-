@@ -101,8 +101,8 @@ class _OrderTrackingSheetContent extends StatefulWidget {
 
 class _OrderTrackingSheetContentState
     extends State<_OrderTrackingSheetContent> {
-  static const _primary = Color(0xFF2563EB);
-  static const _navy = Color(0xFF0F2D6B);
+  static const _primary = Color(0xFF111827);
+  static const _navy = Color(0xFF111827);
   static const _green = Color(0xFF16A34A);
   static const _muted = Color(0xFF64748B);
   static const _border = Color(0xFFE2E8F0);
@@ -400,7 +400,7 @@ class _OrderTrackingSheetContentState
                               vertical: 14,
                             ),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFF4F7FC),
+                              color: const Color(0xFFF5F5F7),
                               borderRadius: BorderRadius.circular(14),
                               border: Border.all(color: _border),
                             ),
@@ -479,10 +479,10 @@ class _OrderTrackingSheetContentState
                             Container(
                               padding: const EdgeInsets.all(14),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFEFF6FF),
+                                color: const Color(0xFFF3F4F6),
                                 borderRadius: BorderRadius.circular(14),
                                 border: Border.all(
-                                  color: const Color(0xFFBFDBFE),
+                                  color: const Color(0xFFD1D5DB),
                                 ),
                               ),
                               child: Column(
@@ -772,7 +772,7 @@ class _StepDot extends StatelessWidget {
           style: TextStyle(
             fontSize: 10.5,
             fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-            color: active ? const Color(0xFF0F2D6B) : const Color(0xFF94A3B8),
+            color: active ? const Color(0xFF111827) : const Color(0xFF94A3B8),
           ),
         ),
       ],

@@ -2,16 +2,6 @@ part of '../../screens/superadmin_dashboard_screen.dart';
 
 class _DashboardTopBar extends StatelessWidget {
   const _DashboardTopBar({
-<<<<<<< Updated upstream
-    required this.email,
-    required this.onProfileTap,
-    this.notificationBell,
-  });
-
-  final String email;
-  final VoidCallback onProfileTap;
-  final Widget? notificationBell;
-=======
     required this.identity,
     required this.isSearchOpen,
     required this.selectedLanguage,
@@ -34,7 +24,6 @@ class _DashboardTopBar extends StatelessWidget {
   final VoidCallback onSearchClose;
   final ValueChanged<String> onSearchChanged;
   final ValueChanged<String> onSearchSubmitted;
->>>>>>> Stashed changes
 
   @override
   Widget build(BuildContext context) {
@@ -49,52 +38,6 @@ class _DashboardTopBar extends StatelessWidget {
       ),
       child: Row(
         children: [
-<<<<<<< Updated upstream
-          const Text(
-            'Super Admin',
-            style: TextStyle(
-              color: _textSecondary,
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const Spacer(),
-          ?notificationBell,
-          const SizedBox(width: 6),
-          InkWell(
-            borderRadius: BorderRadius.circular(24),
-            onTap: onProfileTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 17,
-                    backgroundColor: _surface,
-                    child: Text(
-                      email.isEmpty ? 'A' : email.substring(0, 1).toUpperCase(),
-                      style: const TextStyle(
-                        color: _navy,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 240),
-                    child: Text(
-                      email,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: _textPrimary,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                ],
-=======
           if (isSearchOpen)
             SizedBox(
               width: 320,
@@ -104,7 +47,6 @@ class _DashboardTopBar extends StatelessWidget {
                 onChanged: onSearchChanged,
                 onSubmitted: onSearchSubmitted,
                 onClose: onSearchClose,
->>>>>>> Stashed changes
               ),
             )
           else
@@ -667,6 +609,7 @@ class _DashboardNavigation extends StatelessWidget {
     ('Pengguna', Icons.people_outline),
     ('Pengajuan Seller', Icons.storefront_outlined),
     ('Komplain', Icons.support_agent_outlined),
+    ('Customer Service', Icons.headset_mic_outlined),
     ('Monitoring AI', Icons.monitor_heart_outlined),
     ('Persetujuan AI', Icons.fact_check_outlined),
     ('Kebijakan AI', Icons.tune_outlined),
