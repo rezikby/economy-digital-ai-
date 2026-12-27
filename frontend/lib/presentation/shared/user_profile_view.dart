@@ -311,124 +311,141 @@ class _UserProfileViewState extends State<UserProfileView> {
         widget.avatarUrl != null && widget.avatarUrl!.trim().isNotEmpty;
     final hasPendingPhoto = _pendingPhoto != null;
 
-    return Column(
-      children: [
-        Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Container(
-              width: 92,
-              height: 92,
-              decoration: BoxDecoration(
-                color: const Color(0xFFE5E7EB),
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: hasPendingPhoto
-                      ? widget.accentColor
-                      : const Color(0xFFD1D5DB),
-                  width: hasPendingPhoto ? 2.5 : 2,
-                ),
+    return SizedBox(
+      width: 98,
+      height: 98,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Container(
+            width: 92,
+            height: 92,
+            decoration: BoxDecoration(
+              color: const Color(0xFFE5E7EB),
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: hasPendingPhoto ? widget.accentColor : Colors.white,
+                width: hasPendingPhoto ? 3 : 4,
               ),
-              clipBehavior: Clip.antiAlias,
-              child: hasPendingPhoto
-                  ? Image.memory(
-                      _pendingPhoto!.bytes,
-                      fit: BoxFit.cover,
-                    )
-                  : hasRemotePhoto
-                  ? Image.network(
-                      widget.avatarUrl!.trim(),
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => const Icon(
-                        Icons.person_rounded,
-                        size: 46,
-                        color: Color(0xFF6B7280),
-                      ),
-                    )
-                  : const Icon(
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x180F172A),
+                  blurRadius: 12,
+                  offset: Offset(0, 4),
+                ),
+              ],
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: hasPendingPhoto
+                ? Image.memory(
+                    _pendingPhoto!.bytes,
+                    fit: BoxFit.cover,
+                  )
+                : hasRemotePhoto
+                ? Image.network(
+                    widget.avatarUrl!.trim(),
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => const Icon(
                       Icons.person_rounded,
                       size: 46,
                       color: Color(0xFF6B7280),
                     ),
-            ),
-            if (widget.canEdit)
-              Positioned(
-                right: -2,
-                bottom: -2,
-                child: Material(
-                  color: widget.accentColor,
-                  shape: const CircleBorder(),
-                  elevation: 2,
-                  child: InkWell(
-                    key: const Key('profile_photo_camera_button'),
-                    customBorder: const CircleBorder(),
-                    onTap: _isSaving ? null : _pickAvatarFromGallery,
-                    child: const Padding(
-                      padding: EdgeInsets.all(7),
-                      child: Icon(
-                        Icons.camera_alt_rounded,
-                        size: 16,
-                        color: Colors.white,
-                      ),
+                  )
+                : const Icon(
+                    Icons.person_rounded,
+                    size: 46,
+                    color: Color(0xFF6B7280),
+                  ),
+          ),
+          if (widget.canEdit)
+            Positioned(
+              right: 0,
+              bottom: 0,
+              child: Material(
+                color: widget.accentColor,
+                shape: const CircleBorder(),
+                elevation: 2,
+                child: InkWell(
+                  key: const Key('profile_photo_camera_button'),
+                  customBorder: const CircleBorder(),
+                  onTap: _isSaving ? null : _pickAvatarFromGallery,
+                  child: const Padding(
+                    padding: EdgeInsets.all(7),
+                    child: Icon(
+                      Icons.camera_alt_rounded,
+                      size: 16,
+                      color: Colors.white,
                     ),
                   ),
                 ),
               ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPhotoStatusFeedback() {
+    final hasPendingPhoto = _pendingPhoto != null;
+    if (!hasPendingPhoto && _photoError == null) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(
+        children: [
+          if (hasPendingPhoto)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: const Color(0xFFEFF6FF),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: const Color(0xFFBFDBFE)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.visibility_outlined,
+                    size: 13,
+                    color: Color(0xFF2563EB),
+                  ),
+                  const SizedBox(width: 4),
+                  const Text(
+                    'Preview foto baru (belum disimpan)',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: Color(0xFF1D4ED8),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  InkWell(
+                    onTap: _isSaving
+                        ? null
+                        : () => setState(() => _pendingPhoto = null),
+                    child: const Icon(
+                      Icons.close_rounded,
+                      size: 14,
+                      color: Color(0xFF1D4ED8),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          if (_photoError != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              _photoError!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 12,
+                color: Color(0xFFB91C1C),
+              ),
+            ),
           ],
-        ),
-        if (hasPendingPhoto) ...[
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: const Color(0xFFEFF6FF),
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: const Color(0xFFBFDBFE)),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(
-                  Icons.visibility_outlined,
-                  size: 13,
-                  color: Color(0xFF2563EB),
-                ),
-                const SizedBox(width: 4),
-                const Text(
-                  'Preview foto baru (belum disimpan)',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: Color(0xFF1D4ED8),
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                InkWell(
-                  onTap: _isSaving
-                      ? null
-                      : () => setState(() => _pendingPhoto = null),
-                  child: const Icon(
-                    Icons.close_rounded,
-                    size: 14,
-                    color: Color(0xFF1D4ED8),
-                  ),
-                ),
-              ],
-            ),
-          ),
         ],
-        if (_photoError != null) ...[
-          const SizedBox(height: 6),
-          Text(
-            _photoError!,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 12,
-              color: Color(0xFFB91C1C),
-            ),
-          ),
-        ],
-      ],
+      ),
     );
   }
 
@@ -444,48 +461,85 @@ class _UserProfileViewState extends State<UserProfileView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Header Profil Minimalis Hitam-Putih dengan Avatar Orang Abu-Abu
+              // Header Profil Modern dengan Cover Banner Biru
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 24,
-                ),
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(color: _border),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x0A0F172A),
+                      blurRadius: 16,
+                      offset: Offset(0, 6),
+                    ),
+                  ],
                 ),
+                clipBehavior: Clip.antiAlias,
                 child: Column(
                   children: [
-                    _buildDefaultAvatar(),
-                    const SizedBox(height: 14),
-                    Text(
-                      widget.displayName,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: _black,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
+                    SizedBox(
+                      height: 126,
+                      width: double.infinity,
+                      child: Stack(
+                        alignment: Alignment.topCenter,
+                        children: [
+                          Container(
+                            height: 76,
+                            width: double.infinity,
+                            decoration: const BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [Color(0xFF2563EB), Color(0xFF1D4ED8)],
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            bottom: 0,
+                            child: _buildDefaultAvatar(),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      widget.email.isEmpty ? '-' : widget.email,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: _muted, fontSize: 13.5),
-                    ),
-                    const SizedBox(height: 12),
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: [
-                        _MonoBadge(label: widget.roleLabel, filled: true),
-                        _MonoBadge(
-                          label: isActive ? 'Akun Aktif' : widget.accountStatus,
-                          filled: false,
-                        ),
-                      ],
+                    const SizedBox(height: 10),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 22),
+                      child: Column(
+                        children: [
+                          _buildPhotoStatusFeedback(),
+                          Text(
+                            widget.displayName,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: _black,
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            widget.email.isEmpty ? '-' : widget.email,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(color: _muted, fontSize: 13.5),
+                          ),
+                          const SizedBox(height: 12),
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            spacing: 8,
+                            runSpacing: 6,
+                            children: [
+                              _MonoBadge(label: widget.roleLabel, filled: true),
+                              _MonoBadge(
+                                label: isActive
+                                    ? 'Akun Aktif'
+                                    : widget.accountStatus,
+                                filled: false,
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
@@ -611,7 +665,7 @@ class _UserProfileViewState extends State<UserProfileView> {
                         height: 48,
                         child: FilledButton(
                           style: FilledButton.styleFrom(
-                            backgroundColor: _black,
+                            backgroundColor: const Color(0xFF2563EB),
                             foregroundColor: Colors.white,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
@@ -707,7 +761,7 @@ class _UserProfileViewState extends State<UserProfileView> {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: _black, width: 1.4),
+          borderSide: const BorderSide(color: Color(0xFF2563EB), width: 1.5),
         ),
       ),
     );

@@ -302,20 +302,79 @@ class _CariProdukScreenState extends State<CariProdukScreen>
 
   @override
   Widget build(BuildContext context) {
+    const bg = Color(0xFFF4F7FC);
+    const slate = Color(0xFF1E293B);
+    const discordBlue = Color(0xFF2563EB);
+    const discordSoft = Color(0xFFEFF6FF);
+    const discordBorder = Color(0xFFBFDBFE);
+    const muted = Color(0xFF64748B);
+    const border = Color(0xFFE5E7EB);
+
+    InputDecoration modernInput({
+      required String label,
+      required String hint,
+      required IconData icon,
+    }) {
+      return InputDecoration(
+        labelText: label,
+        hintText: hint,
+        labelStyle: const TextStyle(color: muted, fontSize: 13.5),
+        hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+        prefixIcon: Icon(icon, color: muted, size: 20),
+        filled: true,
+        fillColor: const Color(0xFFF8FAFC),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 14,
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: border),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: discordBlue, width: 1.5),
+        ),
+      );
+    }
+
     return Scaffold(
+      backgroundColor: bg,
       appBar: AppBar(
-        title: const Text('Produk & Permintaan'),
-        backgroundColor: const Color(0xFF0F4C81),
-        foregroundColor: Colors.white,
-        bottom: TabBar(
-          controller: _tabController,
-          labelColor: Colors.white,
-          unselectedLabelColor: Colors.white70,
-          indicatorColor: Colors.white,
-          tabs: const [
-            Tab(text: 'Cari Produk'),
-            Tab(text: 'Buat Permintaan'),
-          ],
+        title: const Text(
+          'Produk & Permintaan',
+          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 17),
+        ),
+        backgroundColor: Colors.white,
+        foregroundColor: slate,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(48),
+          child: Container(
+            decoration: const BoxDecoration(
+              border: Border(bottom: BorderSide(color: Color(0xFFE5E7EB))),
+            ),
+            child: TabBar(
+              controller: _tabController,
+              labelColor: discordBlue,
+              unselectedLabelColor: muted,
+              labelStyle: const TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 13.5,
+              ),
+              unselectedLabelStyle: const TextStyle(
+                fontWeight: FontWeight.w500,
+                fontSize: 13.5,
+              ),
+              indicatorColor: discordBlue,
+              indicatorWeight: 2.5,
+              tabs: const [
+                Tab(text: 'Cari Produk'),
+                Tab(text: 'Buat Permintaan'),
+              ],
+            ),
+          ),
         ),
       ),
       body: TabBarView(
@@ -335,11 +394,12 @@ class _CariProdukScreenState extends State<CariProdukScreen>
                         onChanged: (_) => setState(() {}),
                         decoration: InputDecoration(
                           hintText: 'Cari produk atau lokasi...',
-                          prefixIcon: const Icon(Icons.search),
+                          hintStyle: const TextStyle(color: muted, fontSize: 13.5),
+                          prefixIcon: const Icon(Icons.search_rounded, color: muted),
                           suffixIcon: _searchCtrl.text.isEmpty
                               ? null
                               : IconButton(
-                                  icon: const Icon(Icons.clear),
+                                  icon: const Icon(Icons.clear_rounded, color: muted),
                                   onPressed: () {
                                     _searchCtrl.clear();
                                     setState(() {});
@@ -348,8 +408,16 @@ class _CariProdukScreenState extends State<CariProdukScreen>
                           isDense: true,
                           filled: true,
                           fillColor: Colors.white,
-                          border: OutlineInputBorder(
+                          enabledBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(color: border),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(
+                              color: discordBlue,
+                              width: 1.4,
+                            ),
                           ),
                         ),
                       ),
@@ -363,11 +431,20 @@ class _CariProdukScreenState extends State<CariProdukScreen>
                         onChanged: (_) => setState(() {}),
                         decoration: InputDecoration(
                           hintText: 'Maks Rp',
+                          hintStyle: const TextStyle(color: muted, fontSize: 13.5),
                           isDense: true,
                           filled: true,
                           fillColor: Colors.white,
-                          border: OutlineInputBorder(
+                          enabledBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(color: border),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(
+                              color: discordBlue,
+                              width: 1.4,
+                            ),
                           ),
                         ),
                       ),
@@ -398,9 +475,26 @@ class _CariProdukScreenState extends State<CariProdukScreen>
                   separatorBuilder: (_, _) => const SizedBox(width: 8),
                   itemBuilder: (context, index) {
                     final cat = _categories[index];
+                    final selected = _selectedCategory == cat;
                     return ChoiceChip(
-                      label: Text(cat),
-                      selected: _selectedCategory == cat,
+                      label: Text(
+                        cat,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                          color: selected ? discordBlue : slate,
+                        ),
+                      ),
+                      selected: selected,
+                      backgroundColor: Colors.white,
+                      selectedColor: discordSoft,
+                      checkmarkColor: discordBlue,
+                      side: BorderSide(
+                        color: selected ? discordBorder : border,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                       onSelected: (_) =>
                           setState(() => _selectedCategory = cat),
                     );
@@ -554,72 +648,226 @@ class _CariProdukScreenState extends State<CariProdukScreen>
 
           // Tab 2: Form Permintaan Pembeli
           ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 36),
             children: [
-              TextField(
-                controller: _namaProdukCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Nama Produk (contoh: Beras / Ikan)',
-                  border: OutlineInputBorder(),
+              // Card Info Permintaan (bersih tanpa gambar)
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0xFFEEF2F6)),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: discordSoft,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(
+                        Icons.shopping_basket_outlined,
+                        color: discordBlue,
+                        size: 22,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Cari Produk Sesuai Kebutuhanmu',
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                              color: slate,
+                            ),
+                          ),
+                          SizedBox(height: 2),
+                          Text(
+                            'Tulis spesifikasi produk, penjual lokal akan langsung mengirim penawaran terbaik.',
+                            style: TextStyle(fontSize: 12, color: muted),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _kategoriCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Kategori (Pertanian, Perikanan, UMKM, dll)',
-                  border: OutlineInputBorder(),
+              const SizedBox(height: 16),
+              // Card Form Permintaan
+              Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: const Color(0xFFEEF2F6)),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x0A0F172A),
+                      blurRadius: 16,
+                      offset: Offset(0, 6),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _jumlahCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Jumlah Kebutuhan',
-                  border: OutlineInputBorder(),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'Detail Permintaan',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: slate,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Lengkapi data produk yang ingin kamu cari.',
+                      style: TextStyle(fontSize: 12, color: muted),
+                    ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: _namaProdukCtrl,
+                      decoration: modernInput(
+                        label: 'Nama Produk',
+                        hint: 'Contoh: Beras organik, Ikan tenggiri, Cabe merah',
+                        icon: Icons.shopping_bag_outlined,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _kategoriCtrl,
+                      onChanged: (_) => setState(() {}),
+                      decoration: modernInput(
+                        label: 'Kategori',
+                        hint: 'Pilih chip di bawah atau ketik kategori',
+                        icon: Icons.grid_view_rounded,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: _categories
+                          .where((c) => c != 'Semua')
+                          .map((cat) {
+                            final isPicked =
+                                _kategoriCtrl.text.trim().toLowerCase() ==
+                                cat.toLowerCase();
+                            return ChoiceChip(
+                              label: Text(
+                                cat,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: isPicked ? discordBlue : slate,
+                                ),
+                              ),
+                              selected: isPicked,
+                              backgroundColor: const Color(0xFFF8FAFC),
+                              selectedColor: discordSoft,
+                              checkmarkColor: discordBlue,
+                              side: BorderSide(
+                                color: isPicked ? discordBorder : border,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              onSelected: (_) {
+                                setState(() => _kategoriCtrl.text = cat);
+                              },
+                            );
+                          })
+                          .toList(),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _jumlahCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: modernInput(
+                              label: 'Jumlah',
+                              hint: 'Contoh: 10',
+                              icon: Icons.inventory_2_outlined,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextField(
+                            controller: _anggaranCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: modernInput(
+                              label: 'Anggaran (Rp)',
+                              hint: 'Contoh: 150000',
+                              icon: Icons.payments_outlined,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _lokasiCtrl,
+                      decoration: modernInput(
+                        label: 'Lokasi / Wilayah',
+                        hint: 'Contoh: Bangka Tengah, Pangkalpinang',
+                        icon: Icons.location_on_outlined,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: UseCurrentLocationButton(
+                        compact: true,
+                        onLocationPicked: (loc) {
+                          setState(() {
+                            _lokasiCtrl.text = loc.address;
+                          });
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    SizedBox(
+                      height: 50,
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: discordBlue,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed: _isSubmitting ? null : _kirimPermintaan,
+                        icon: _isSubmitting
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.send_rounded, size: 18),
+                        label: Text(
+                          _isSubmitting
+                              ? 'Mengirim Permintaan...'
+                              : 'Kirim Permintaan',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _lokasiCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Lokasi / Wilayah (contoh: Bangka Tengah)',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 6),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: UseCurrentLocationButton(
-                  compact: true,
-                  onLocationPicked: (loc) {
-                    setState(() {
-                      _lokasiCtrl.text = loc.address;
-                    });
-                  },
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _anggaranCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Anggaran Maksimal (Rp)',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 20),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0F4C81),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                ),
-                onPressed: _isSubmitting ? null : _kirimPermintaan,
-                child: _isSubmitting
-                    ? const CircularProgressIndicator(color: Colors.white)
-                    : const Text('Kirim Permintaan ke AI'),
               ),
             ],
           ),

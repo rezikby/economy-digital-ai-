@@ -646,18 +646,53 @@ class _DashboardNavigation extends StatelessWidget {
                     : MainAxisAlignment.spaceBetween,
                 children: [
                   if (!isCollapsed)
-                    const Expanded(
-                      child: Text(
-                        'NUSA NIAGA',
-                        key: ValueKey('superadmin_sidebar_wordmark'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.6,
-                        ),
+                    Expanded(
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Image.asset(
+                              'assets/images/logo_nusaniaga.png',
+                              height: 22,
+                              fit: BoxFit.contain,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          const Expanded(
+                            child: Text(
+                              'NUSA NIAGA',
+                              key: ValueKey('superadmin_sidebar_wordmark'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Image.asset(
+                        'assets/images/logo_nusaniaga.png',
+                        height: 20,
+                        fit: BoxFit.contain,
                       ),
                     ),
                   if (showCollapseButton)

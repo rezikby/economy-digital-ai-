@@ -11,6 +11,7 @@ const _defaultBackendUrl = String.fromEnvironment(
 );
 
 const _csCategories = [
+  'Pesanan & Pengiriman',
   'Pengajuan Seller',
   'Akun & Login',
   'Pembayaran',
@@ -143,8 +144,33 @@ class _CustomerServiceScreenState extends State<CustomerServiceScreen> {
     }
   }
 
+  Future<List<Map<String, dynamic>>> _fetchMyOrders() async {
+    try {
+      final token = _token();
+      if (token == null || token.isEmpty) return const [];
+      final uri = Uri.parse(widget.backendApiUrl).resolve('/api/v1/cs/my-orders');
+      final res = await http
+          .get(uri, headers: {'Authorization': 'Bearer $token'})
+          .timeout(const Duration(seconds: 10));
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        final decoded = jsonDecode(res.body);
+        if (decoded is List<dynamic>) {
+          return decoded
+              .whereType<Map<String, dynamic>>()
+              .toList(growable: false);
+        }
+      }
+    } catch (_) {}
+    return const [];
+  }
+
   Future<void> _openCreateDialog() async {
+    final myOrders = await _fetchMyOrders();
+    if (!mounted) return;
+
     String selectedCategory = _csCategories.first;
+    String? selectedOrderId;
+    final storeNameCtrl = TextEditingController();
     final subjectCtrl = TextEditingController();
     final msgCtrl = TextEditingController();
     bool isSaving = false;
@@ -155,7 +181,7 @@ class _CustomerServiceScreenState extends State<CustomerServiceScreen> {
         builder: (ctx, setDialogState) => AlertDialog(
           title: const Text('Ajukan Bantuan CS'),
           content: SizedBox(
-            width: 360,
+            width: 380,
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -178,11 +204,62 @@ class _CustomerServiceScreenState extends State<CustomerServiceScreen> {
                     },
                   ),
                   const SizedBox(height: 12),
+                  if (myOrders.isNotEmpty) ...[
+                    DropdownButtonFormField<String?>(
+                      initialValue: selectedOrderId,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Pesanan Terkait (Opsional)',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: [
+                        const DropdownMenuItem<String?>(
+                          value: null,
+                          child: Text('Tidak terkait pesanan'),
+                        ),
+                        ...myOrders.map(
+                          (o) => DropdownMenuItem<String?>(
+                            value: (o['order_id'] ?? '').toString(),
+                            child: Text(
+                              (o['label'] ?? o['order_id'] ?? '').toString(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                      ],
+                      onChanged: (v) {
+                        setDialogState(() {
+                          selectedOrderId = v;
+                          if (v != null) {
+                            final matched = myOrders.firstWhere(
+                              (o) => (o['order_id'] ?? '').toString() == v,
+                              orElse: () => const {},
+                            );
+                            final sn = (matched['store_name'] ?? '').toString();
+                            if (sn.isNotEmpty) {
+                              storeNameCtrl.text = sn;
+                            }
+                          }
+                        });
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  TextField(
+                    controller: storeNameCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Nama Toko / Penjual (Opsional)',
+                      hintText: 'Contoh: Toko Tani Makmur',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
                   TextField(
                     controller: subjectCtrl,
                     decoration: const InputDecoration(
                       labelText: 'Judul Pengajuan',
-                      hintText: 'Contoh: Tanya status pengajuan seller',
+                      hintText: 'Contoh: Barang belum dikirim 3 hari',
                       border: OutlineInputBorder(),
                     ),
                   ),
@@ -235,6 +312,11 @@ class _CustomerServiceScreenState extends State<CustomerServiceScreen> {
                                 'category': selectedCategory,
                                 'subject': subjectCtrl.text.trim(),
                                 'message': msgCtrl.text.trim(),
+                                if (selectedOrderId != null &&
+                                    selectedOrderId!.isNotEmpty)
+                                  'order_id': selectedOrderId,
+                                if (storeNameCtrl.text.trim().isNotEmpty)
+                                  'store_name': storeNameCtrl.text.trim(),
                               }),
                             )
                             .timeout(const Duration(seconds: 15));
@@ -275,6 +357,7 @@ class _CustomerServiceScreenState extends State<CustomerServiceScreen> {
       ),
     );
 
+    storeNameCtrl.dispose();
     subjectCtrl.dispose();
     msgCtrl.dispose();
 
@@ -497,6 +580,14 @@ class _CustomerServiceScreenState extends State<CustomerServiceScreen> {
                                               _MiniChip(
                                                 label:
                                                     '${t['user_name'] ?? 'User'} (${t['user_role'] ?? '-'})',
+                                              ),
+                                            if ((t['store_name'] ?? '')
+                                                .toString()
+                                                .trim()
+                                                .isNotEmpty)
+                                              _MiniChip(
+                                                label:
+                                                    'Toko: ${t['store_name']}',
                                               ),
                                           ],
                                         ),
@@ -729,6 +820,125 @@ class _CsTicketDetailScreenState extends State<_CsTicketDetailScreen> {
     }
   }
 
+  Future<void> _openNotifySellerDialog() async {
+    final t = _ticket;
+    if (t == null) return;
+    final storeLabel = (t['store_name'] ?? t['seller_name'] ?? 'Penjual')
+        .toString();
+    final msgCtrl = TextEditingController(
+      text:
+          'Halo $storeLabel, pembeli melaporkan pesanan belum diproses/dikirim. '
+          'Mohon segera tindak lanjuti pengiriman dalam 1x24 jam.',
+    );
+    bool isSendingWarn = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Kirim Peringatan ke Penjual'),
+          content: SizedBox(
+            width: 380,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Notifikasi ini akan langsung masuk ke lonceng notifikasi $storeLabel.',
+                  style: const TextStyle(fontSize: 12.5, color: _muted),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: msgCtrl,
+                  maxLines: 4,
+                  decoration: const InputDecoration(
+                    labelText: 'Isi Pesan Peringatan',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: isSendingWarn
+                  ? null
+                  : () => Navigator.pop(dialogContext),
+              child: const Text('Batal'),
+            ),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFD97706),
+              ),
+              onPressed: isSendingWarn
+                  ? null
+                  : () async {
+                      if (msgCtrl.text.trim().length < 3) return;
+                      setDialogState(() => isSendingWarn = true);
+                      try {
+                        final uri = Uri.parse(widget.backendApiUrl).resolve(
+                          '/api/v1/admin/cs/tickets/${widget.ticketId}/notify-seller',
+                        );
+                        final res = await http
+                            .post(
+                              uri,
+                              headers: {
+                                'Authorization': 'Bearer ${_token()}',
+                                'Content-Type': 'application/json',
+                              },
+                              body: jsonEncode({
+                                'message': msgCtrl.text.trim(),
+                              }),
+                            )
+                            .timeout(const Duration(seconds: 15));
+                        if (!ctx.mounted) return;
+                        if (res.statusCode >= 200 && res.statusCode < 300) {
+                          final decoded = jsonDecode(res.body);
+                          if (decoded is Map<String, dynamic> && mounted) {
+                            setState(() => _ticket = decoded);
+                          }
+                          Navigator.pop(dialogContext);
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'Peringatan terkirim ke notifikasi $storeLabel.',
+                                ),
+                              ),
+                            );
+                          }
+                        } else {
+                          setDialogState(() => isSendingWarn = false);
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'Gagal mengirim peringatan (HTTP ${res.statusCode}).',
+                                ),
+                              ),
+                            );
+                          }
+                        }
+                      } catch (e) {
+                        if (!ctx.mounted) return;
+                        setDialogState(() => isSendingWarn = false);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('Gagal: $e')),
+                          );
+                        }
+                      }
+                    },
+              icon: const Icon(Icons.notifications_active_outlined, size: 17),
+              label: Text(isSendingWarn ? 'Mengirim...' : 'Kirim Peringatan'),
+            ),
+          ],
+        ),
+      ),
+    );
+    msgCtrl.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = _ticket;
@@ -803,6 +1013,81 @@ class _CsTicketDetailScreenState extends State<_CsTicketDetailScreen> {
                             'Kategori: ${t?['category'] ?? '-'}  •  Pengirim: ${t?['user_name'] ?? '-'} (${t?['user_role'] ?? '-'})',
                             style: const TextStyle(fontSize: 12.5, color: _muted),
                           ),
+                          if ((t?['order_summary'] ?? '').toString().isNotEmpty ||
+                              (t?['store_name'] ?? '').toString().isNotEmpty ||
+                              (t?['seller_name'] ?? '').toString().isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFEFF6FF),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: const Color(0xFFBFDBFE),
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Row(
+                                    children: [
+                                      Icon(
+                                        Icons.storefront_outlined,
+                                        size: 15,
+                                        color: _primary,
+                                      ),
+                                      SizedBox(width: 6),
+                                      Text(
+                                        'Info Pesanan & Penjual Terkait',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                          color: Color(0xFF1E3A8A),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  if ((t?['order_summary'] ?? '')
+                                      .toString()
+                                      .isNotEmpty) ...[
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      'Pesanan: ${t!['order_summary']}',
+                                      style: const TextStyle(fontSize: 12),
+                                    ),
+                                  ],
+                                  if ((t?['store_name'] ?? '')
+                                          .toString()
+                                          .isNotEmpty ||
+                                      (t?['seller_name'] ?? '')
+                                          .toString()
+                                          .isNotEmpty) ...[
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'Toko / Penjual: ${[
+                                        if ((t?['store_name'] ?? '').toString().isNotEmpty) t!['store_name'].toString(),
+                                        if ((t?['seller_name'] ?? '').toString().isNotEmpty) t!['seller_name'].toString(),
+                                      ].join(' • ')}',
+                                      style: const TextStyle(fontSize: 12),
+                                    ),
+                                  ],
+                                  if ((t?['seller_phone'] ?? '')
+                                      .toString()
+                                      .isNotEmpty) ...[
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'No. HP Penjual: ${t!['seller_phone']}',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ],
                           if (widget.isAdmin) ...[
                             const SizedBox(height: 10),
                             Wrap(
@@ -815,6 +1100,25 @@ class _CsTicketDetailScreenState extends State<_CsTicketDetailScreen> {
                                       : () => _updateStatus('IN_PROGRESS'),
                                   child: const Text('Tandai Ditangani'),
                                 ),
+                                if ((t?['seller_id'] ?? '')
+                                    .toString()
+                                    .trim()
+                                    .isNotEmpty)
+                                  FilledButton.icon(
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: const Color(0xFFD97706),
+                                    ),
+                                    onPressed: _sending
+                                        ? null
+                                        : _openNotifySellerDialog,
+                                    icon: const Icon(
+                                      Icons.notifications_active_outlined,
+                                      size: 16,
+                                    ),
+                                    label: const Text(
+                                      'Kirim Peringatan ke Penjual',
+                                    ),
+                                  ),
                                 FilledButton(
                                   style: FilledButton.styleFrom(
                                     backgroundColor: const Color(0xFF16A34A),
