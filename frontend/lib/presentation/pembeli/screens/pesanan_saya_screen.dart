@@ -19,8 +19,8 @@ class PesananSayaScreen extends StatefulWidget {
 }
 
 class _PesananSayaScreenState extends State<PesananSayaScreen> {
-  static const _bg = Color(0xFFF5F5F7);
-  static const _primary = Color(0xFF111827);
+  static const _bg = Color(0xFFF0F3F8);
+  static const _primary = Color(0xFF456BE8);
   static const _ink = Color(0xFF1E293B);
 
   late final PembeliRepository _repository;
@@ -576,7 +576,7 @@ class _PesananSayaScreenState extends State<PesananSayaScreen> {
           badgeText = 'MENUNGGU BAYAR';
         }
       case 'processing':
-        badgeColor = const Color(0xFF111827);
+        badgeColor = const Color(0xFF2563EB);
         badgeText = 'DIPROSES';
       case 'shipped':
         badgeColor = const Color(0xFF7C3AED);

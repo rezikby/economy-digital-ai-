@@ -25,11 +25,11 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
   bool _isLoggingOut = false;
   int _selectedTab = 0;
 
-  static const _bg = Color(0xFFF5F5F7);
-  static const _primary = Color(0xFF111827);
-  static const _navy = Color(0xFF111827);
-  static const _muted = Color(0xFF6B7280);
-  static const _border = Color(0xFFE5E7EB);
+  static const _bg = Color(0xFFF4F7FC);
+  static const _primary = Color(0xFF2563EB);
+  static const _navy = Color(0xFF0F2D6B);
+  static const _muted = Color(0xFF64748B);
+  static const _border = Color(0xFFE2E8F0);
 
   @override
   void initState() {
@@ -92,8 +92,8 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
       appBar: showOuterChrome
           ? AppBar(
               title: Text(_selectedTab == 0 ? 'Beranda Pembeli' : 'Profil Saya'),
-              backgroundColor: Colors.white,
-              foregroundColor: _primary,
+              backgroundColor: _primary,
+              foregroundColor: Colors.white,
               elevation: 0,
               bottom: const PreferredSize(
                 preferredSize: Size.fromHeight(1),
@@ -161,7 +161,7 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedTab,
         backgroundColor: Colors.white,
-        indicatorColor: const Color(0xFFE5E7EB),
+        indicatorColor: const Color(0xFFDBEAFE),
         onDestinationSelected: (idx) => setState(() => _selectedTab = idx),
         destinations: const [
           NavigationDestination(
@@ -542,17 +542,17 @@ class _MenuCard extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: const Color(0xFFF3F4F6),
+                color: const Color(0xFFEFF6FF),
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: Icon(icon, color: const Color(0xFF111827), size: 22),
+              child: Icon(icon, color: const Color(0xFF2563EB), size: 22),
             ),
             const SizedBox(height: 10),
             Text(
               title,
               style: const TextStyle(
                 fontWeight: FontWeight.w700,
-                color: Color(0xFF111827),
+                color: Color(0xFF2563EB),
               ),
             ),
             const SizedBox(height: 2),

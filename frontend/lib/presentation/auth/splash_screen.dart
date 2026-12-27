@@ -70,7 +70,13 @@ class _SplashScreenState extends State<SplashScreen>
       backgroundColor: Colors.white,
       body: Container(
         width: double.infinity,
-        color: Colors.white,
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFFFFFFFF), Color(0xFFF3F7FF)],
+          ),
+        ),
         child: SafeArea(
           child: Center(
             child: FadeTransition(
@@ -82,34 +88,30 @@ class _SplashScreenState extends State<SplashScreen>
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Text(
-                        'NUSA NIAGA',
-                        style: TextStyle(
-                          color: Color(0xFF111827),
-                          fontSize: 30,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 2.5,
-                        ),
+                      Image.asset(
+                        'assets/images/logo_nusaniaga.png',
+                        width: 240,
+                        fit: BoxFit.contain,
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 24),
                       const Text(
                         'Perdagangan Lokal Berbasis AI',
                         style: TextStyle(
-                          color: Color(0xFF6B7280),
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                          letterSpacing: 0.4,
+                          color: Color(0xFF1E3A8A),
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.3,
                         ),
                       ),
-                      const SizedBox(height: 28),
+                      const SizedBox(height: 24),
                       const SizedBox(
                         width: 120,
                         child: ClipRRect(
                           borderRadius: BorderRadius.all(Radius.circular(8)),
                           child: LinearProgressIndicator(
-                            minHeight: 3,
-                            backgroundColor: Color(0xFFE5E7EB),
-                            color: Color(0xFF111827),
+                            minHeight: 4,
+                            backgroundColor: Color(0xFFE0E7FF),
+                            color: Color(0xFF2563EB),
                           ),
                         ),
                       ),

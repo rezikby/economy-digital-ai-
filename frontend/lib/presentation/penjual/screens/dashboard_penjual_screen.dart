@@ -367,7 +367,7 @@ class _DashboardPenjualScreenState extends State<DashboardPenjualScreen> {
                                   (alert) => ListTile(
                                     contentPadding: EdgeInsets.zero,
                                     leading: CircleAvatar(
-                                      backgroundColor: const Color(0xFFF3F4F6),
+                                      backgroundColor: const Color(0xFFEFF6FF),
                                       child: Icon(
                                         alert.icon,
                                         color: _primary,
@@ -442,7 +442,7 @@ class _DashboardPenjualScreenState extends State<DashboardPenjualScreen> {
           bottomNavigationBar: NavigationBar(
             selectedIndex: _selectedTab,
             backgroundColor: Colors.white,
-            indicatorColor: const Color(0xFFE5E7EB),
+            indicatorColor: const Color(0xFFDBEAFE),
             onDestinationSelected: (idx) => setState(() => _selectedTab = idx),
             destinations: const [
               NavigationDestination(
@@ -572,7 +572,7 @@ class _DashboardPenjualScreenState extends State<DashboardPenjualScreen> {
             child: Row(
               children: [
                 const CircleAvatar(
-                  backgroundColor: Color(0xFFF3F4F6),
+                  backgroundColor: Color(0xFFEFF6FF),
                   child: Icon(Icons.account_balance_outlined, color: _primary),
                 ),
                 const SizedBox(width: 12),
@@ -613,7 +613,7 @@ class _DashboardPenjualScreenState extends State<DashboardPenjualScreen> {
             child: Row(
               children: [
                 const CircleAvatar(
-                  backgroundColor: Color(0xFFF3F4F6),
+                  backgroundColor: Color(0xFFEFF6FF),
                   child: Icon(Icons.headset_mic_outlined, color: _primary),
                 ),
                 const SizedBox(width: 12),
@@ -968,7 +968,7 @@ class _MenuCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, color: const Color(0xFF111827), size: 28),
+            Icon(icon, color: const Color(0xFF2563EB), size: 28),
             const SizedBox(height: 10),
             Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
             Text(

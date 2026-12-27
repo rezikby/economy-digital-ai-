@@ -14,7 +14,7 @@ class UserProfileView extends StatefulWidget {
     this.showDefaultAddress = false,
     this.userId,
     this.canEdit = true,
-    this.accentColor = const Color(0xFF111827),
+    this.accentColor = const Color(0xFF2563EB),
     this.extraActions = const [],
     this.onProfileUpdated,
     this.onLogout,
@@ -40,11 +40,11 @@ class UserProfileView extends StatefulWidget {
 }
 
 class _UserProfileViewState extends State<UserProfileView> {
-  static const _black = Color(0xFF111827);
+  static const _black = Color(0xFF0F2D6B);
   static const _ink = Color(0xFF1F2937);
-  static const _muted = Color(0xFF6B7280);
-  static const _border = Color(0xFFE5E7EB);
-  static const _softBg = Color(0xFFF3F4F6);
+  static const _muted = Color(0xFF64748B);
+  static const _border = Color(0xFFE2E8F0);
+  static const _softBg = Color(0xFFF4F7FC);
 
   late final TextEditingController _nameCtrl;
   late final TextEditingController _phoneCtrl;
@@ -173,7 +173,7 @@ class _UserProfileViewState extends State<UserProfileView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Header Profil Minimalis Hitam-Putih dengan Avatar Orang Abu-Abu Default
+              // Header Profil Minimalis Hitam-Putih dengan Avatar Orang Abu-Abu
               Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 20,
@@ -209,10 +209,7 @@ class _UserProfileViewState extends State<UserProfileView> {
                       spacing: 8,
                       runSpacing: 6,
                       children: [
-                        _MonoBadge(
-                          label: widget.roleLabel,
-                          filled: true,
-                        ),
+                        _MonoBadge(label: widget.roleLabel, filled: true),
                         _MonoBadge(
                           label: isActive ? 'Akun Aktif' : widget.accountStatus,
                           filled: false,
@@ -223,7 +220,7 @@ class _UserProfileViewState extends State<UserProfileView> {
                 ),
               ),
               const SizedBox(height: 16),
-              // Bagian Detail Akun
+              // Detail Akun
               Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
@@ -396,9 +393,9 @@ class _MonoBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       decoration: BoxDecoration(
-        color: filled ? const Color(0xFF111827) : const Color(0xFFF3F4F6),
+        color: filled ? const Color(0xFF2563EB) : const Color(0xFFEFF6FF),
         borderRadius: BorderRadius.circular(20),
-        border: filled ? null : Border.all(color: const Color(0xFFE5E7EB)),
+        border: filled ? null : Border.all(color: const Color(0xFFDBEAFE)),
       ),
       child: Text(
         label,

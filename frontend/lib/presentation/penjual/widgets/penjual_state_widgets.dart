@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
-const penjualBgColor = Color(0xFFF5F5F7);
-const penjualPrimaryColor = Color(0xFF111827);
-const penjualInkColor = Color(0xFF111827);
-const penjualMutedColor = Color(0xFF6B7280);
-const penjualBorderColor = Color(0xFFE5E7EB);
+const penjualBgColor = Color(0xFFF0F3F8);
+const penjualPrimaryColor = Color(0xFF456BE8);
+const penjualInkColor = Color(0xFF1E293B);
+const penjualMutedColor = Color(0xFF64748B);
+const penjualBorderColor = Color(0xFFE2E8F0);
 
 enum PenjualNotificationType { info, success, warning, error }
 

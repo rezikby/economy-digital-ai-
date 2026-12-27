@@ -31,7 +31,7 @@ String _csStatusLabel(String status) {
 (Color, Color) _csStatusColors(String status) {
   return switch (status.toUpperCase()) {
     'OPEN' => (const Color(0xFFFEF3C7), const Color(0xFF92400E)),
-    'IN_PROGRESS' => (const Color(0xFFE5E7EB), const Color(0xFF1D4ED8)),
+    'IN_PROGRESS' => (const Color(0xFFDBEAFE), const Color(0xFF1D4ED8)),
     'RESOLVED' => (const Color(0xFFDCFCE7), const Color(0xFF166534)),
     'CLOSED' => (const Color(0xFFF1F5F9), const Color(0xFF475569)),
     _ => (const Color(0xFFF1F5F9), const Color(0xFF475569)),
@@ -68,11 +68,11 @@ class CustomerServiceScreen extends StatefulWidget {
 }
 
 class _CustomerServiceScreenState extends State<CustomerServiceScreen> {
-  static const _primary = Color(0xFF111827);
-  static const _navy = Color(0xFF111827);
+  static const _primary = Color(0xFF2563EB);
+  static const _navy = Color(0xFF2563EB);
   static const _muted = Color(0xFF64748B);
   static const _border = Color(0xFFE2E8F0);
-  static const _bg = Color(0xFFF5F5F7);
+  static const _bg = Color(0xFFF4F7FC);
 
   String _selectedStatus = 'ALL';
   bool _loading = true;
@@ -584,8 +584,8 @@ class _CsTicketDetailScreen extends StatefulWidget {
 }
 
 class _CsTicketDetailScreenState extends State<_CsTicketDetailScreen> {
-  static const _primary = Color(0xFF111827);
-  static const _navy = Color(0xFF111827);
+  static const _primary = Color(0xFF2563EB);
+  static const _navy = Color(0xFF2563EB);
   static const _muted = Color(0xFF64748B);
   static const _border = Color(0xFFE2E8F0);
 
@@ -739,7 +739,7 @@ class _CsTicketDetailScreenState extends State<_CsTicketDetailScreen> {
         : const <Map<String, dynamic>>[];
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F5F7),
+      backgroundColor: const Color(0xFFF4F7FC),
       appBar: AppBar(
         title: Text((t?['ticket_number'] ?? 'Detail CS').toString()),
         backgroundColor: widget.isAdmin ? _navy : _primary,

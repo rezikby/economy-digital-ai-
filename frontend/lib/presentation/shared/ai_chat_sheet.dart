@@ -14,7 +14,7 @@ class AiAssistantChatPanel extends StatefulWidget {
     required this.subtitle,
     required this.welcomeMessage,
     required this.quickPrompts,
-    this.headerColor = const Color(0xFF111827),
+    this.headerColor = const Color(0xFF003399),
     this.backendApiUrl = _defaultBackendUrl,
     this.accessTokenProvider,
     this.onDragUpdate,
@@ -1166,7 +1166,7 @@ Future<void> showAiAssistantBottomSheet(
   required String subtitle,
   required String welcomeMessage,
   required List<String> quickPrompts,
-  Color headerColor = const Color(0xFF111827),
+  Color headerColor = const Color(0xFF456BE8),
 }) {
   return showModalBottomSheet<void>(
     context: context,
