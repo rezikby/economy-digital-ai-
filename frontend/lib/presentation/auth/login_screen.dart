@@ -130,7 +130,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   Center(
                     child: Image.asset(
                       'assets/images/logo_nusaniaga.png',
-                      height: isTablet ? 86 : 74,
+                      height: isTablet ? 84 : 72,
                       fit: BoxFit.contain,
                     ),
                   ),
@@ -215,14 +215,14 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                           const SizedBox(height: 22),
                           SizedBox(
-                            height: 50,
+                            height: 48,
                             child: FilledButton(
                               onPressed: _loading ? null : _submit,
                               style: FilledButton.styleFrom(
                                 backgroundColor: _primary,
                                 foregroundColor: Colors.white,
                                 shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
+                                  borderRadius: BorderRadius.circular(12),
                                 ),
                                 textStyle: const TextStyle(
                                   fontSize: 15,
