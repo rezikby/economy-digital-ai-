@@ -1,6 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../auth/auth_service.dart';
+import '../pembeli/screens/dashboard_pembeli_screen.dart';
+import '../penjual/screens/dashboard_penjual_screen.dart';
 import '../superadmin/repositories/admin_dashboard_repository.dart';
 import '../superadmin/repositories/admin_users_repository.dart';
 import '../superadmin/repositories/seller_applications_repository.dart';
@@ -16,6 +21,7 @@ class AppStartScreen extends StatefulWidget {
     this.dashboardRepository,
     this.usersRepository,
     this.sellerApplicationsRepository,
+    this.profileLoader,
   });
 
   final AuthService authService;
@@ -24,6 +30,7 @@ class AppStartScreen extends StatefulWidget {
   final DashboardRepository? dashboardRepository;
   final AdminUsersRepository? usersRepository;
   final SellerApplicationsRepository? sellerApplicationsRepository;
+  final Future<Map<String, dynamic>?> Function(String userId)? profileLoader;
 
   @override
   State<AppStartScreen> createState() => _AppStartScreenState();
@@ -40,8 +47,16 @@ class _AppStartScreenState extends State<AppStartScreen> {
 
   Future<Widget> _restoreSession() async {
     final identity = widget.authService.currentIdentity;
-    if (identity == null || !identity.isAdmin) {
+    if (identity == null) {
       return _unauthenticatedScreen();
+    }
+
+    if (!identity.isAdmin) {
+      // Pada route /admin/login, jangan alihkan akun non-admin secara otomatis.
+      if (widget.unauthenticatedBuilder != null) {
+        return _unauthenticatedScreen();
+      }
+      return _restoreUserSession(identity);
     }
 
     try {
@@ -70,6 +85,48 @@ class _AppStartScreenState extends State<AppStartScreen> {
         'backend lalu coba lagi.',
       );
     }
+  }
+
+  Future<Widget> _restoreUserSession(AuthIdentity identity) async {
+    try {
+      final loader = widget.profileLoader ?? _loadProfileFromSupabase;
+      final profile = await loader(identity.id).timeout(
+        const Duration(seconds: 10),
+      );
+
+      final isActive = profile != null && profile['account_status'] == 'ACTIVE';
+      final isSuperadmin = profile?['is_superadmin'] == true;
+      final isBuyer = profile?['is_buyer'] == true;
+      final isSeller = profile?['is_seller'] == true;
+
+      if (!isActive || isSuperadmin || (!isBuyer && !isSeller)) {
+        try {
+          await widget.authService.signOut();
+        } on AuthServiceException {
+          return _restoreError(
+            'Sesi tidak valid dan belum dapat dihapus. Coba lagi.',
+          );
+        }
+        return _unauthenticatedScreen();
+      }
+
+      return isSeller
+          ? const DashboardPenjualScreen()
+          : const DashboardPembeliScreen();
+    } catch (_) {
+      return _restoreError(
+        'Sesi tersimpan, tetapi profil belum dapat dimuat. Periksa koneksi '
+        'internet lalu coba lagi.',
+      );
+    }
+  }
+
+  Future<Map<String, dynamic>?> _loadProfileFromSupabase(String userId) {
+    return Supabase.instance.client
+        .from('profiles')
+        .select('account_status, is_buyer, is_seller, is_superadmin')
+        .eq('id', userId)
+        .maybeSingle();
   }
 
   Widget _unauthenticatedScreen() {
