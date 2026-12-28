@@ -1,49 +1,45 @@
 {
-  "e629016f-7094-43f7-97fb-66be7311f9b9": {
-    "id": "e629016f-7094-43f7-97fb-66be7311f9b9",
+  "0e94bd57-0af2-4fcf-86ea-9ba7b4253afc": {
+    "id": "0e94bd57-0af2-4fcf-86ea-9ba7b4253afc",
     "user_id": "4983061a-a919-44ef-bc5e-42cec1828cc6",
     "user_name": "rehan",
     "user_email": "rehan@gmail.com",
     "role": "pembeli",
-    "tool_name": "buat_pesanan_langsung",
-    "title": "Konfirmasi Pembuatan Pesanan",
-    "summary": "Buat pesanan cabe (5 kg) senilai Rp 450.000.",
+    "tool_name": "buat_permintaan_produk",
+    "title": "Konfirmasi Permintaan Produk",
+    "summary": "Buat permintaan 'cabe merah' sebanyak 5 unit.",
     "details": [
       {
         "label": "Produk",
-        "value": "cabe"
+        "value": "cabe merah"
+      },
+      {
+        "label": "Kategori",
+        "value": "Pertanian"
       },
       {
         "label": "Jumlah",
-        "value": "5 kg"
+        "value": "5"
       },
       {
-        "label": "Harga Satuan",
-        "value": "Rp 90.000"
-      },
-      {
-        "label": "Total Bayar",
-        "value": "Rp 450.000"
-      },
-      {
-        "label": "Alamat",
+        "label": "Lokasi",
         "value": "Pangkal Pinang"
       },
       {
-        "label": "No. HP",
-        "value": "0845342422"
+        "label": "Anggaran Maksimal",
+        "value": "Rp 400.000"
       }
     ],
     "payload": {
-      "product_id": "4ba2e8fc-340d-49ea-80d2-370cf9835dbc",
+      "nama_produk": "cabe merah",
+      "kategori": "Pertanian",
       "jumlah": 5,
-      "alamat_pengiriman": "Pangkal Pinang",
-      "nomor_hp": "0845342422",
-      "catatan": ""
+      "lokasi": "Pangkal Pinang",
+      "anggaran_maksimal": 400000
     },
-    "status": "APPROVED",
-    "created_at": "2026-12-27T09:37:10.932067+00:00",
-    "expires_at": "2026-12-27T09:52:10.932067+00:00",
-    "resolved_at": "2026-12-27T09:37:26.603332+00:00"
+    "status": "REJECTED",
+    "created_at": "2026-12-28T02:32:06.853215+00:00",
+    "expires_at": "2026-12-28T02:47:06.853215+00:00",
+    "resolved_at": "2026-12-28T02:32:26.055390+00:00"
   }
 }

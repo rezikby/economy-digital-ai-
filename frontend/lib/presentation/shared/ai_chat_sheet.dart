@@ -640,6 +640,175 @@ class _AiAssistantChatPanelState extends State<AiAssistantChatPanel> {
     }
   }
 
+  String _describeAgentTool(String toolName) {
+    const labels = <String, String>{
+      'cari_produk': 'Cari & periksa katalog produk',
+      'lihat_pesanan_saya': 'Ambil riwayat pesanan pembeli',
+      'lihat_permintaan_saya': 'Periksa daftar permintaan pembeli',
+      'buat_permintaan_produk': 'Susun draft permintaan produk',
+      'buat_pesanan_langsung': 'Siapkan draft pesanan & validasi stok',
+      'lihat_produk_toko_saya': 'Cek katalog, stok & harga toko',
+      'lihat_pesanan_masuk_toko': 'Ambil daftar pesanan masuk toko',
+      'lihat_permintaan_pembeli_terbuka': 'Pindai permintaan pembeli terbuka',
+      'cari_calon_pembeli': 'Cari calon pembeli & pelanggan relevan',
+      'kirim_penawaran_ke_pembeli': 'Validasi kebijakan & susun penawaran',
+      'kirim_penawaran_langsung_ke_pembeli':
+          'Validasi harga & susun penawaran langsung',
+      'ubah_stok_produk': 'Susun draft perubahan stok produk',
+      'ubah_harga_produk': 'Validasi aturan & susun draft harga',
+      'ringkasan_platform': 'Kumpulkan statistik ringkasan platform',
+      'lihat_pengajuan_seller_pending': 'Periksa pengajuan penjual pending',
+      'proses_pengajuan_seller': 'Susun draft verifikasi penjual',
+      'buat_pengguna_buyer': 'Validasi email & susun undangan Buyer',
+      'atur_status_pengguna': 'Susun draft perubahan status akun',
+      'hapus_pengguna': 'Siapkan konfirmasi hapus permanen akun',
+      'aktifkan_semua_akun_suspend': 'Pindai & siapkan aktivasi massal akun',
+      'hapus_semua_akun_suspend': 'Pindai & siapkan hapus massal suspend',
+      'hapus_semua_akun': 'Pindai & siapkan hapus massal seluruh akun',
+    };
+    return labels[toolName] ?? toolName.replaceAll('_', ' ');
+  }
+
+  Widget _buildAgentWorkflowTrace(_ChatEntry entry) {
+    final hasHitl = entry.pendingActions.isNotEmpty;
+    final totalSteps = entry.toolsUsed.length + (hasHitl ? 1 : 0);
+
+    String hitlLabel = 'Menunggu persetujuan pengguna (HITL)';
+    Color hitlColor = const Color(0xFFD97706);
+    IconData hitlIcon = Icons.pause_circle_outline_rounded;
+    if (hasHitl) {
+      final states = entry.pendingActions.map((a) => a.state).toSet();
+      if (states.every((s) => s == _ApprovalState.approved)) {
+        hitlLabel = 'Disetujui & dieksekusi ke database';
+        hitlColor = const Color(0xFF16A34A);
+        hitlIcon = Icons.check_circle_rounded;
+      } else if (states.every((s) => s == _ApprovalState.rejected)) {
+        hitlLabel = 'Ditolak pengguna — data tidak diubah';
+        hitlColor = const Color(0xFF64748B);
+        hitlIcon = Icons.cancel_rounded;
+      } else if (states.contains(_ApprovalState.failed)) {
+        hitlLabel = 'Eksekusi gagal setelah persetujuan';
+        hitlColor = const Color(0xFFDC2626);
+        hitlIcon = Icons.error_rounded;
+      } else if (states.contains(_ApprovalState.processing)) {
+        hitlLabel = 'Mengeksekusi aksi yang disetujui...';
+        hitlColor = const Color(0xFF2563EB);
+        hitlIcon = Icons.sync_rounded;
+      }
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.account_tree_rounded,
+                size: 13,
+                color: Color(0xFF2563EB),
+              ),
+              const SizedBox(width: 5),
+              Text(
+                'Alur Kerja Agen ($totalSteps langkah)',
+                style: const TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF1E293B),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          ...entry.toolsUsed.asMap().entries.map((item) {
+            final stepNum = item.key + 1;
+            final toolName = item.value;
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 15,
+                    height: 15,
+                    margin: const EdgeInsets.only(top: 1),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFDBEAFE),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '$stepNum',
+                      style: const TextStyle(
+                        fontSize: 9,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF1D4ED8),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: RichText(
+                      text: TextSpan(
+                        style: const TextStyle(
+                          fontSize: 10.5,
+                          color: Color(0xFF334155),
+                          height: 1.3,
+                        ),
+                        children: [
+                          TextSpan(text: _describeAgentTool(toolName)),
+                          TextSpan(
+                            text: '  ($toolName)',
+                            style: const TextStyle(
+                              fontSize: 9.5,
+                              color: Color(0xFF94A3B8),
+                              fontFamily: 'monospace',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const Icon(
+                    Icons.check_rounded,
+                    size: 13,
+                    color: Color(0xFF16A34A),
+                  ),
+                ],
+              ),
+            );
+          }),
+          if (hasHitl)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(hitlIcon, size: 15, color: hitlColor),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    hitlLabel,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w600,
+                      color: hitlColor,
+                      height: 1.3,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildApprovalCard(_PendingAiAction action) {
     final bool isPending = action.state == _ApprovalState.pending;
     final bool isProcessing = action.state == _ApprovalState.processing;
@@ -1077,16 +1246,8 @@ class _AiAssistantChatPanelState extends State<AiAssistantChatPanel> {
                                 ),
                               if (entry.pendingActions.isNotEmpty)
                                 ...entry.pendingActions.map(_buildApprovalCard),
-                              if (entry.toolsUsed.isNotEmpty) ...[
-                                const SizedBox(height: 6),
-                                Text(
-                                  'Data diakses: ${entry.toolsUsed.join(', ')}',
-                                  style: const TextStyle(
-                                    fontSize: 10,
-                                    color: Colors.black45,
-                                  ),
-                                ),
-                              ],
+                              if (entry.toolsUsed.isNotEmpty)
+                                _buildAgentWorkflowTrace(entry),
                             ],
                           ),
                         ),
