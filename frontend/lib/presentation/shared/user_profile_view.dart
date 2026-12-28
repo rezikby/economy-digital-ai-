@@ -320,13 +320,10 @@ class _UserProfileViewState extends State<UserProfileView> {
           Container(
             width: 92,
             height: 92,
+            padding: EdgeInsets.all(hasPendingPhoto ? 3 : 4),
             decoration: BoxDecoration(
-              color: const Color(0xFFE5E7EB),
+              color: hasPendingPhoto ? widget.accentColor : Colors.white,
               shape: BoxShape.circle,
-              border: Border.all(
-                color: hasPendingPhoto ? widget.accentColor : Colors.white,
-                width: hasPendingPhoto ? 3 : 4,
-              ),
               boxShadow: const [
                 BoxShadow(
                   color: Color(0x180F172A),
@@ -335,27 +332,41 @@ class _UserProfileViewState extends State<UserProfileView> {
                 ),
               ],
             ),
-            clipBehavior: Clip.antiAlias,
-            child: hasPendingPhoto
-                ? Image.memory(
-                    _pendingPhoto!.bytes,
-                    fit: BoxFit.cover,
-                  )
-                : hasRemotePhoto
-                ? Image.network(
-                    widget.avatarUrl!.trim(),
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => const Icon(
-                      Icons.person_rounded,
-                      size: 46,
-                      color: Color(0xFF6B7280),
-                    ),
-                  )
-                : const Icon(
-                    Icons.person_rounded,
-                    size: 46,
-                    color: Color(0xFF6B7280),
-                  ),
+            child: ClipOval(
+              child: SizedBox.expand(
+                child: ColoredBox(
+                  color: const Color(0xFFE5E7EB),
+                  child: hasPendingPhoto
+                      ? Image.memory(
+                          _pendingPhoto!.bytes,
+                          fit: BoxFit.cover,
+                          width: double.infinity,
+                          height: double.infinity,
+                        )
+                      : hasRemotePhoto
+                      ? Image.network(
+                          widget.avatarUrl!.trim(),
+                          fit: BoxFit.cover,
+                          width: double.infinity,
+                          height: double.infinity,
+                          errorBuilder: (_, _, _) => const Center(
+                            child: Icon(
+                              Icons.person_rounded,
+                              size: 46,
+                              color: Color(0xFF6B7280),
+                            ),
+                          ),
+                        )
+                      : const Center(
+                          child: Icon(
+                            Icons.person_rounded,
+                            size: 46,
+                            color: Color(0xFF6B7280),
+                          ),
+                        ),
+                ),
+              ),
+            ),
           ),
           if (widget.canEdit)
             Positioned(

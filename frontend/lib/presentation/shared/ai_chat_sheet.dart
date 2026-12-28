@@ -896,21 +896,15 @@ class _AiAssistantChatPanelState extends State<AiAssistantChatPanel> {
                                 ? null
                                 : const ValueKey('superadmin_ai_chat_logo'),
                             radius: 18,
-                            backgroundColor: widget.assistantLogoAsset == null
-                                ? const Color(0x33FFFFFF)
-                                : Colors.white,
-                            child: widget.assistantLogoAsset == null
-                                ? const Icon(
-                                    Icons.auto_awesome_outlined,
-                                    color: Colors.white,
-                                    size: 19,
-                                  )
-                                : Image.asset(
-                                    widget.assistantLogoAsset!,
-                                    width: 34,
-                                    height: 34,
-                                    fit: BoxFit.contain,
-                                  ),
+                            backgroundColor: Colors.white,
+                            child: Padding(
+                              padding: const EdgeInsets.all(4),
+                              child: Image.asset(
+                                widget.assistantLogoAsset ??
+                                    'assets/images/logo_nusaniaga.png',
+                                fit: BoxFit.contain,
+                              ),
+                            ),
                           ),
                           const SizedBox(width: 10),
                           Expanded(
@@ -1167,6 +1161,7 @@ Future<void> showAiAssistantBottomSheet(
   required String welcomeMessage,
   required List<String> quickPrompts,
   Color headerColor = const Color(0xFF456BE8),
+  String assistantLogoAsset = 'assets/images/logo_nusaniaga.png',
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -1186,6 +1181,7 @@ Future<void> showAiAssistantBottomSheet(
             welcomeMessage: welcomeMessage,
             quickPrompts: quickPrompts,
             headerColor: headerColor,
+            assistantLogoAsset: assistantLogoAsset,
           ),
         ),
       );

@@ -1,0 +1,33 @@
+[
+  {
+    "id": "243efc15-a554-4656-a039-6922fd36886f",
+    "ticket_number": "CS-20261227-243EFC",
+    "user_id": "4983061a-a919-44ef-bc5e-42cec1828cc6",
+    "user_name": "rehan",
+    "user_email": "rehan@gmail.com",
+    "user_role": "pembeli",
+    "category": "Pembayaran",
+    "subject": "no respone",
+    "status": "IN_PROGRESS",
+    "created_at": "2026-12-27T09:40:21.763430+00:00",
+    "updated_at": "2026-12-27T09:44:58.731267+00:00",
+    "messages": [
+      {
+        "id": "a7aee34d-1bfa-457d-9c99-4260f77b213b",
+        "sender_id": "4983061a-a919-44ef-bc5e-42cec1828cc6",
+        "sender_name": "rehan",
+        "sender_role": "pembeli",
+        "body": "udh 3 hari saya tunggu tp paketnya blom dikemas adahal udh bayar penjualnay bernama patih",
+        "created_at": "2026-12-27T09:40:21.763430+00:00"
+      },
+      {
+        "id": "0fb5cfaf-c5c9-45e7-a444-2551d7f2eabd",
+        "sender_id": "c8fa69cc-86f9-4681-8b75-27994d8e9bf0",
+        "sender_name": "rezikobay75@gmail.com",
+        "sender_role": "superadmin",
+        "body": "saya akn coba chat penjualnya",
+        "created_at": "2026-12-27T09:44:58.731267+00:00"
+      }
+    ]
+  }
+]

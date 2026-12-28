@@ -257,12 +257,21 @@ class _KelolaProdukScreenState extends State<KelolaProdukScreen> {
     return Scaffold(
       backgroundColor: penjualBgColor,
       appBar: AppBar(
-        title: const Text('Kelola Produk'),
-        backgroundColor: penjualPrimaryColor,
-        foregroundColor: Colors.white,
+        title: const Text(
+          'Kelola Produk',
+          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
+        ),
+        backgroundColor: Colors.white,
+        foregroundColor: const Color(0xFF1E293B),
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: Divider(height: 1, color: Color(0xFFF1F5F9)),
+        ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(Icons.refresh_rounded),
             tooltip: 'Muat ulang produk',
             onPressed: _isLoading || _isMutating ? null : _loadProducts,
           ),

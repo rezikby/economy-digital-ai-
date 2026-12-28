@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../shared/order_tracking_sheet.dart';
 import '../models/penjual_models.dart';
@@ -26,6 +27,8 @@ class _PesananMasukScreenState extends State<PesananMasukScreen> {
 
   late final PenjualRepository _repository;
   List<SellerOrder> _orders = const [];
+  Map<String, String> _productImagesById = const {};
+  Map<String, String> _productImagesByName = const {};
   bool _isLoading = true;
   bool _isMutating = false;
   String? _errorMessage;
@@ -45,9 +48,22 @@ class _PesananMasukScreenState extends State<PesananMasukScreen> {
     });
     try {
       final orders = await _repository.fetchOrders(status: _selectedStatus);
+      final byId = <String, String>{};
+      final byName = <String, String>{};
+      try {
+        final sellerProducts = await _repository.fetchProducts();
+        for (final p in sellerProducts) {
+          final img = (p.imageUrl ?? '').trim();
+          if (img.isEmpty) continue;
+          byId[p.id] = img;
+          byName[p.name.trim().toLowerCase()] = img;
+        }
+      } catch (_) {}
       if (!mounted) return;
       setState(() {
         _orders = orders;
+        _productImagesById = byId;
+        _productImagesByName = byName;
         _isLoading = false;
       });
     } on PenjualApiException catch (error) {
@@ -450,19 +466,48 @@ class _PesananMasukScreenState extends State<PesananMasukScreen> {
     );
   }
 
+  String? _resolveProductImage(SellerOrderItem item) {
+    final pid = item.productId?.trim() ?? '';
+    if (pid.isNotEmpty && _productImagesById.containsKey(pid)) {
+      return _productImagesById[pid];
+    }
+    final raw = item.productName.trim().toLowerCase();
+    if (_productImagesByName.containsKey(raw)) {
+      return _productImagesByName[raw];
+    }
+    for (final prefix in const ['[pengganti] ', '[pengganti]', 'pengganti ']) {
+      if (raw.startsWith(prefix)) {
+        final cleaned = raw.substring(prefix.length).trim();
+        if (_productImagesByName.containsKey(cleaned)) {
+          return _productImagesByName[cleaned];
+        }
+      }
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final pendingCount = _orders.where((o) => o.status == 'pending').length;
 
     return Scaffold(
-      backgroundColor: penjualBgColor,
+      backgroundColor: const Color(0xFFF4F7FC),
       appBar: AppBar(
-        title: const Text('Pesanan Masuk'),
-        backgroundColor: penjualPrimaryColor,
-        foregroundColor: Colors.white,
+        title: const Text(
+          'Pesanan Masuk',
+          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
+        ),
+        backgroundColor: Colors.white,
+        foregroundColor: const Color(0xFF1E293B),
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: Divider(height: 1, color: Color(0xFFF1F5F9)),
+        ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(Icons.refresh_rounded),
             tooltip: 'Muat ulang pesanan',
             onPressed: _isLoading || _isMutating ? null : _loadOrders,
           ),
@@ -472,33 +517,63 @@ class _PesananMasukScreenState extends State<PesananMasukScreen> {
         children: [
           if (_isMutating) const LinearProgressIndicator(minHeight: 3),
           Container(
-            color: Colors.white,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: _statusOptions.map((option) {
-                  final (code, label) = option;
+            width: double.infinity,
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              border: Border(bottom: BorderSide(color: Color(0xFFE5E7EB))),
+            ),
+            child: SizedBox(
+              height: 52,
+              child: ListView.separated(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 9,
+                ),
+                scrollDirection: Axis.horizontal,
+                itemCount: _statusOptions.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (context, index) {
+                  final (code, label) = _statusOptions[index];
                   final selected = _selectedStatus == code;
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(label),
-                      selected: selected,
-                      selectedColor: const Color(0xFFE8EDFD),
-                      labelStyle: TextStyle(
-                        color: selected ? penjualPrimaryColor : penjualInkColor,
-                        fontWeight:
-                            selected ? FontWeight.w600 : FontWeight.w400,
+                  return InkWell(
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: () {
+                      if (_selectedStatus == code) return;
+                      setState(() => _selectedStatus = code);
+                      _loadOrders();
+                    },
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 6,
                       ),
-                      onSelected: (_) {
-                        if (_selectedStatus == code) return;
-                        setState(() => _selectedStatus = code);
-                        _loadOrders();
-                      },
+                      decoration: BoxDecoration(
+                        color: selected
+                            ? const Color(0xFFEFF6FF)
+                            : const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: selected
+                              ? const Color(0xFF93C5FD)
+                              : const Color(0xFFE5E7EB),
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight:
+                              selected ? FontWeight.w700 : FontWeight.w500,
+                          color: selected
+                              ? const Color(0xFF2563EB)
+                              : const Color(0xFF475569),
+                        ),
+                      ),
                     ),
                   );
-                }).toList(),
+                },
               ),
             ),
           ),
@@ -588,18 +663,79 @@ class _PesananMasukScreenState extends State<PesananMasukScreen> {
                         ),
                       ),
                       if (order.items.isNotEmpty) ...[
-                        const SizedBox(height: 8),
-                        Text(
-                          order.items
-                              .map((e) => '${e.productName} (${e.quantity}x)')
-                              .join(', '),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: penjualInkColor,
+                        const SizedBox(height: 10),
+                        ...order.items.take(2).map((item) {
+                          final imgUrl = _resolveProductImage(item);
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 6),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 48,
+                                  height: 48,
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFF1F5F9),
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: const Color(0xFFE2E8F0),
+                                    ),
+                                  ),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: (imgUrl != null && imgUrl.isNotEmpty)
+                                      ? Image.network(
+                                          imgUrl,
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (_, _, _) => const Icon(
+                                            Icons.inventory_2_outlined,
+                                            size: 20,
+                                            color: penjualPrimaryColor,
+                                          ),
+                                        )
+                                      : const Icon(
+                                          Icons.inventory_2_outlined,
+                                          size: 20,
+                                          color: penjualPrimaryColor,
+                                        ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        item.productName,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: penjualInkColor,
+                                        ),
+                                      ),
+                                      Text(
+                                        '${item.quantity} × ${formatRupiah(item.unitPrice)}',
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          color: penjualMutedColor,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }),
+                        if (order.items.length > 2)
+                          Text(
+                            '+${order.items.length - 2} produk lainnya',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: penjualMutedColor,
+                              fontWeight: FontWeight.w500,
+                            ),
                           ),
-                        ),
                       ],
                       if (order.paymentProofUrl != null) ...[
                         const SizedBox(height: 8),
@@ -641,12 +777,64 @@ class _PesananMasukScreenState extends State<PesananMasukScreen> {
                       if (order.trackingNumber != null &&
                           order.trackingNumber!.isNotEmpty) ...[
                         const SizedBox(height: 6),
-                        Text(
-                          'Resi: ${order.trackingNumber}',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: penjualPrimaryColor,
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF5F3FF),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: const Color(0xFFDDD6FE),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.local_shipping_outlined,
+                                size: 15,
+                                color: Color(0xFF6D28D9),
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  '${order.courier ?? 'Kurir'} • Resi: ${order.trackingNumber}',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: Color(0xFF5B21B6),
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              InkWell(
+                                borderRadius: BorderRadius.circular(6),
+                                onTap: () {
+                                  Clipboard.setData(
+                                    ClipboardData(
+                                      text: order.trackingNumber!.trim(),
+                                    ),
+                                  );
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'Nomor resi berhasil disalin.',
+                                      ),
+                                    ),
+                                  );
+                                },
+                                child: const Padding(
+                                  padding: EdgeInsets.all(2),
+                                  child: Icon(
+                                    Icons.copy_rounded,
+                                    size: 14,
+                                    color: Color(0xFF6D28D9),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
@@ -791,13 +979,24 @@ class _OrderStatusBadge extends StatelessWidget {
         color: bg,
         borderRadius: BorderRadius.circular(20),
       ),
-      child: Text(
-        _statusLabel(status),
-        style: TextStyle(
-          color: fg,
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(color: fg, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 5),
+          Text(
+            _statusLabel(status),
+            style: TextStyle(
+              color: fg,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
       ),
     );
   }

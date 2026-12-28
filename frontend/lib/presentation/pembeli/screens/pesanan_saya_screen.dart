@@ -19,9 +19,12 @@ class PesananSayaScreen extends StatefulWidget {
 }
 
 class _PesananSayaScreenState extends State<PesananSayaScreen> {
-  static const _bg = Color(0xFFF0F3F8);
-  static const _primary = Color(0xFF456BE8);
+  static const _bg = Color(0xFFF4F7FC);
+  static const _primary = Color(0xFF2563EB);
   static const _ink = Color(0xFF1E293B);
+  static const _muted = Color(0xFF64748B);
+  static const _border = Color(0xFFE5E7EB);
+  static const _emerald = Color(0xFF16A34A);
 
   late final PembeliRepository _repository;
   late final ComplaintRepository _complaintRepository;
@@ -451,9 +454,18 @@ class _PesananSayaScreenState extends State<PesananSayaScreen> {
     return Scaffold(
       backgroundColor: _bg,
       appBar: AppBar(
-        title: const Text('Pesanan Saya'),
-        backgroundColor: _primary,
-        foregroundColor: Colors.white,
+        title: const Text(
+          'Pesanan Saya',
+          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
+        ),
+        backgroundColor: Colors.white,
+        foregroundColor: _ink,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: Divider(height: 1, color: Color(0xFFF1F5F9)),
+        ),
         actions: [
           IconButton(
             tooltip: 'Komplain Saya',
@@ -471,34 +483,71 @@ class _PesananSayaScreenState extends State<PesananSayaScreen> {
           ),
           IconButton(
             tooltip: 'Muat ulang',
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(Icons.refresh_rounded),
             onPressed: _loadOrders,
           ),
         ],
       ),
       body: Column(
         children: [
-          SizedBox(
-            height: 52,
-            child: ListView.separated(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              scrollDirection: Axis.horizontal,
-              itemCount: filters.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (context, index) {
-                final (value, label) = filters[index];
-                final selected = _selectedStatus == value;
-                return ChoiceChip(
-                  label: Text(label),
-                  selected: selected,
-                  onSelected: (_) {
-                    if (_selectedStatus != value) {
-                      setState(() => _selectedStatus = value);
-                      _loadOrders();
-                    }
-                  },
-                );
-              },
+          Container(
+            width: double.infinity,
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              border: Border(bottom: BorderSide(color: _border)),
+            ),
+            child: SizedBox(
+              height: 52,
+              child: ListView.separated(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 9,
+                ),
+                scrollDirection: Axis.horizontal,
+                itemCount: filters.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (context, index) {
+                  final (value, label) = filters[index];
+                  final selected = _selectedStatus == value;
+                  return InkWell(
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: () {
+                      if (_selectedStatus != value) {
+                        setState(() => _selectedStatus = value);
+                        _loadOrders();
+                      }
+                    },
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: selected
+                            ? const Color(0xFFEFF6FF)
+                            : const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: selected
+                              ? const Color(0xFF93C5FD)
+                              : _border,
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight:
+                              selected ? FontWeight.w700 : FontWeight.w500,
+                          color: selected ? _primary : const Color(0xFF475569),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
             ),
           ),
           Expanded(child: _buildBody()),
@@ -515,18 +564,36 @@ class _PesananSayaScreenState extends State<PesananSayaScreen> {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.error_outline, size: 42, color: Colors.red),
-              const SizedBox(height: 12),
-              Text(_error!, textAlign: TextAlign.center),
-              const SizedBox(height: 12),
-              ElevatedButton(
-                onPressed: _loadOrders,
-                child: const Text('Coba lagi'),
-              ),
-            ],
+          child: Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: _border),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.error_outline_rounded,
+                  size: 42,
+                  color: Color(0xFFDC2626),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  _error!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 13.5, color: _ink),
+                ),
+                const SizedBox(height: 14),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(backgroundColor: _primary),
+                  onPressed: _loadOrders,
+                  icon: const Icon(Icons.refresh_rounded, size: 18),
+                  label: const Text('Coba lagi'),
+                ),
+              ],
+            ),
           ),
         ),
       );
@@ -535,14 +602,41 @@ class _PesananSayaScreenState extends State<PesananSayaScreen> {
       return RefreshIndicator(
         onRefresh: _loadOrders,
         child: ListView(
-          children: const [
-            SizedBox(height: 120),
-            Icon(Icons.shopping_bag_outlined, size: 48, color: Colors.black38),
-            SizedBox(height: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          children: [
+            const SizedBox(height: 90),
             Center(
+              child: Container(
+                width: 72,
+                height: 72,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEFF6FF),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: const Icon(
+                  Icons.shopping_bag_outlined,
+                  size: 36,
+                  color: _primary,
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            const Center(
               child: Text(
-                'Belum ada pesanan.',
-                style: TextStyle(fontSize: 15, color: Colors.black54),
+                'Belum ada pesanan',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: _ink,
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            const Center(
+              child: Text(
+                'Pesanan yang kamu buat akan muncul di sini.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 13, color: _muted),
               ),
             ),
           ],
@@ -552,280 +646,673 @@ class _PesananSayaScreenState extends State<PesananSayaScreen> {
 
     return RefreshIndicator(
       onRefresh: _loadOrders,
-      child: ListView.separated(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-        itemCount: _orders.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 12),
-        itemBuilder: (context, index) => _buildOrderCard(_orders[index]),
+      child: ListView.builder(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+        itemCount: _orders.length + 1,
+        itemBuilder: (context, index) {
+          if (index == 0) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10, left: 2),
+              child: Text(
+                '${_orders.length} pesanan ditemukan',
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: _muted,
+                ),
+              ),
+            );
+          }
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: _buildOrderCard(_orders[index - 1]),
+          );
+        },
       ),
+    );
+  }
+
+  void _openTracking(BuyerOrder order) {
+    showOrderTrackingSheet(
+      context,
+      orderId: order.id,
+      productName: order.items.isNotEmpty
+          ? order.items.map((e) => e.productName).join(', ')
+          : 'Pesanan #${order.id}',
+      status: order.status,
+      isSeller: false,
+      courier: order.courier,
+      trackingNumber: order.trackingNumber,
+      shippingAddress: order.shippingAddress,
     );
   }
 
   Widget _buildOrderCard(BuyerOrder order) {
     final isBusy = _busyOrderId == order.id;
+    final shortId = order.id.length > 8
+        ? order.id.substring(0, 8).toUpperCase()
+        : order.id.toUpperCase();
 
     Color badgeColor;
+    Color badgeBg;
     String badgeText;
     switch (order.status) {
       case 'pending':
         if (order.isPaid) {
-          badgeColor = const Color(0xFF0284C7);
-          badgeText = 'MENUNGGU KONFIRMASI';
+          badgeColor = const Color(0xFF0369A1);
+          badgeBg = const Color(0xFFE0F2FE);
+          badgeText = 'Menunggu Konfirmasi';
         } else {
-          badgeColor = const Color(0xFFD97706);
-          badgeText = 'MENUNGGU BAYAR';
+          badgeColor = const Color(0xFFB45309);
+          badgeBg = const Color(0xFFFEF3C7);
+          badgeText = 'Belum Bayar';
         }
       case 'processing':
-        badgeColor = const Color(0xFF2563EB);
-        badgeText = 'DIPROSES';
+        badgeColor = const Color(0xFF1D4ED8);
+        badgeBg = const Color(0xFFDBEAFE);
+        badgeText = 'Diproses';
       case 'shipped':
-        badgeColor = const Color(0xFF7C3AED);
-        badgeText = 'DIKIRIM';
+        badgeColor = const Color(0xFF6D28D9);
+        badgeBg = const Color(0xFFEDE9FE);
+        badgeText = 'Dikirim';
       case 'completed':
         badgeColor = const Color(0xFF15803D);
-        badgeText = 'SELESAI';
+        badgeBg = const Color(0xFFDCFCE7);
+        badgeText = 'Selesai';
       case 'cancelled':
         badgeColor = const Color(0xFFB91C1C);
-        badgeText = 'DIBATALKAN';
+        badgeBg = const Color(0xFFFEE2E2);
+        badgeText = 'Dibatalkan';
       default:
-        badgeColor = Colors.blueGrey;
+        badgeColor = const Color(0xFF475569);
+        badgeBg = const Color(0xFFF1F5F9);
         badgeText = order.status.toUpperCase();
     }
 
     final title = order.items.isNotEmpty
         ? order.items.first.productName
-        : 'Pesanan #${order.id}';
+        : 'Pesanan #$shortId';
+    final isReplacement =
+        order.total == 0 && title.toLowerCase().contains('pengganti');
+    final canComplain = order.status == 'processing' ||
+        order.status == 'shipped' ||
+        order.status == 'completed' ||
+        (order.status == 'pending' && order.isPaid);
 
     return Container(
-      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _border),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0A0F172A),
+            blurRadius: 12,
+            offset: Offset(0, 4),
+          ),
+        ],
       ),
+      clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  title,
+          // Header: ID Pesanan & Status Pill
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.receipt_long_rounded,
+                  size: 16,
+                  color: _muted,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  '#$shortId',
                   style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
                     color: _ink,
+                    letterSpacing: 0.3,
                   ),
                 ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: badgeColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  badgeText,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: badgeColor,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Total: Rp ${_formatRupiah(order.total)}',
-            style: const TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-              color: _primary,
-            ),
-          ),
-          if (order.items.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            ...order.items.map(
-              (item) => Text(
-                '• ${item.productName} (${item.quantity} × Rp ${_formatRupiah(item.unitPrice)})',
-                style: const TextStyle(fontSize: 13, color: Colors.black87),
-              ),
-            ),
-          ],
-          if (order.shippingAddress != null &&
-              order.shippingAddress!.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Text(
-              'Alamat: ${order.shippingAddress}',
-              style: const TextStyle(fontSize: 13, color: Colors.black54),
-            ),
-          ],
-          if ((order.courier != null && order.courier!.isNotEmpty) ||
-              (order.trackingNumber != null &&
-                  order.trackingNumber!.isNotEmpty)) ...[
-            const SizedBox(height: 8),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF5F3FF),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.local_shipping_outlined,
-                    size: 18,
-                    color: Color(0xFF7C3AED),
-                  ),
+                if (isReplacement) ...[
                   const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Kurir: ${order.courier ?? '-'}  •  Resi: ${order.trackingNumber ?? '-'}',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF5B21B6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFECFDF5),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: const Color(0xFFA7F3D0)),
+                    ),
+                    child: const Text(
+                      'Kirim Ulang',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: _emerald,
                       ),
                     ),
                   ),
                 ],
-              ),
-            ),
-          ],
-          if (order.status == 'pending' && order.isPaid) ...[
-            const SizedBox(height: 10),
-            const Text(
-              'Bukti transfer terkirim. Menunggu penjual memproses pesanan.',
-              style: TextStyle(
-                fontSize: 12,
-                color: Color(0xFF0284C7),
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ] else if (order.status == 'pending') ...[
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.red.shade700,
-                    ),
-                    onPressed: isBusy ? null : () => _cancelOrder(order),
-                    child: const Text('Batalkan'),
+                const Spacer(),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 4,
                   ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(backgroundColor: _primary),
-                    onPressed: isBusy ? null : () => _payOrder(order),
-                    child: isBusy
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Text('Bayar Sekarang'),
+                  decoration: BoxDecoration(
+                    color: badgeBg,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: badgeColor,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        badgeText,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: badgeColor,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
-          ] else if (order.status == 'processing') ...[
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(foregroundColor: _primary),
-                onPressed: () => showOrderTrackingSheet(
-                  context,
-                  orderId: order.id,
-                  productName: order.items.isNotEmpty
-                      ? order.items.map((e) => e.productName).join(', ')
-                      : 'Pesanan #${order.id}',
-                  status: order.status,
-                  isSeller: false,
-                  courier: order.courier,
-                  trackingNumber: order.trackingNumber,
-                  shippingAddress: order.shippingAddress,
-                ),
-                icon: const Icon(Icons.local_shipping_outlined, size: 18),
-                label: const Text('Lacak Pengiriman'),
-              ),
+          ),
+          const Divider(height: 1, color: Color(0xFFF1F5F9)),
+          // Isi Produk
+          Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (order.items.isNotEmpty)
+                  ...order.items.map(
+                    (item) => Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            width: 56,
+                            height: 56,
+                            decoration: BoxDecoration(
+                              color: isReplacement
+                                  ? const Color(0xFFECFDF5)
+                                  : const Color(0xFFF1F5F9),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: isReplacement
+                                    ? const Color(0xFFA7F3D0)
+                                    : const Color(0xFFE2E8F0),
+                              ),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: (item.imageUrl != null &&
+                                    item.imageUrl!.trim().isNotEmpty)
+                                ? Image.network(
+                                    item.imageUrl!.trim(),
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, _, _) => Icon(
+                                      isReplacement
+                                          ? Icons.autorenew_rounded
+                                          : Icons.shopping_bag_outlined,
+                                      size: 22,
+                                      color: isReplacement
+                                          ? _emerald
+                                          : _primary,
+                                    ),
+                                  )
+                                : Icon(
+                                    isReplacement
+                                        ? Icons.autorenew_rounded
+                                        : Icons.shopping_bag_outlined,
+                                    size: 22,
+                                    color: isReplacement ? _emerald : _primary,
+                                  ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  item.productName,
+                                  style: const TextStyle(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: _ink,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  '${item.quantity} × Rp ${_formatRupiah(item.unitPrice)}',
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    color: _muted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Text(
+                            item.unitPrice == 0 && item.quantity > 0
+                                ? 'Rp 0'
+                                : 'Rp ${_formatRupiah(item.subtotal)}',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: _ink,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else
+                  Row(
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF1F5F9),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Icon(
+                          Icons.shopping_bag_outlined,
+                          size: 20,
+                          color: _primary,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          title,
+                          style: const TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                            color: _ink,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                if (order.shippingAddress != null &&
+                    order.shippingAddress!.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Padding(
+                        padding: EdgeInsets.only(top: 1),
+                        child: Icon(
+                          Icons.location_on_outlined,
+                          size: 14,
+                          color: _muted,
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: Text(
+                          order.shippingAddress!,
+                          style: const TextStyle(fontSize: 12, color: _muted),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                if ((order.courier != null && order.courier!.isNotEmpty) ||
+                    (order.trackingNumber != null &&
+                        order.trackingNumber!.isNotEmpty)) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF5F3FF),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFFDDD6FE)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.local_shipping_outlined,
+                          size: 17,
+                          color: Color(0xFF6D28D9),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '${order.courier ?? 'Kurir'}  •  Resi: ${order.trackingNumber ?? '-'}',
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF5B21B6),
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (order.trackingNumber != null &&
+                            order.trackingNumber!.trim().isNotEmpty)
+                          InkWell(
+                            borderRadius: BorderRadius.circular(6),
+                            onTap: () {
+                              Clipboard.setData(
+                                ClipboardData(
+                                  text: order.trackingNumber!.trim(),
+                                ),
+                              );
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Nomor resi berhasil disalin.'),
+                                ),
+                              );
+                            },
+                            child: const Padding(
+                              padding: EdgeInsets.all(4),
+                              child: Icon(
+                                Icons.copy_rounded,
+                                size: 15,
+                                color: Color(0xFF6D28D9),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+                if (order.status == 'pending' && order.isPaid) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF0F9FF),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFFBAE6FD)),
+                    ),
+                    child: const Row(
+                      children: [
+                        Icon(
+                          Icons.schedule_rounded,
+                          size: 15,
+                          color: Color(0xFF0369A1),
+                        ),
+                        SizedBox(width: 7),
+                        Expanded(
+                          child: Text(
+                            'Bukti transfer terkirim. Menunggu penjual memproses pesanan.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Color(0xFF0369A1),
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
             ),
-          ] else if (order.status == 'shipped') ...[
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(foregroundColor: _primary),
-                onPressed: () => showOrderTrackingSheet(
-                  context,
-                  orderId: order.id,
-                  productName: order.items.isNotEmpty
-                      ? order.items.map((e) => e.productName).join(', ')
-                      : 'Pesanan #${order.id}',
-                  status: order.status,
-                  isSeller: false,
-                  courier: order.courier,
-                  trackingNumber: order.trackingNumber,
-                  shippingAddress: order.shippingAddress,
+          ),
+          const Divider(height: 1, color: Color(0xFFF1F5F9)),
+          // Footer: Total + Tombol Aksi Rapi
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Total Pesanan',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: _muted,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    Text(
+                      isReplacement
+                          ? 'Rp 0 (Pengganti)'
+                          : 'Rp ${_formatRupiah(order.total)}',
+                      style: TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w800,
+                        color: isReplacement ? _emerald : _primary,
+                      ),
+                    ),
+                  ],
                 ),
-                icon: const Icon(Icons.local_shipping_outlined, size: 18),
-                label: const Text('Lacak Posisi Barang'),
-              ),
+                if (order.status == 'pending' && !order.isPaid) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.red.shade700,
+                            side: BorderSide(color: Colors.red.shade200),
+                            padding: const EdgeInsets.symmetric(vertical: 9),
+                            minimumSize: const Size(0, 38),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          onPressed: isBusy ? null : () => _cancelOrder(order),
+                          child: const Text(
+                            'Batalkan',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        flex: 2,
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: _primary,
+                            padding: const EdgeInsets.symmetric(vertical: 9),
+                            minimumSize: const Size(0, 38),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          onPressed: isBusy ? null : () => _payOrder(order),
+                          child: isBusy
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Text(
+                                  'Bayar Sekarang',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ] else if (order.status == 'pending' && order.isPaid) ...[
+                  const SizedBox(height: 10),
+                  _buildComplaintButton(order, title),
+                ] else if (order.status == 'processing') ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: _primary,
+                            side: const BorderSide(color: Color(0xFFBFDBFE)),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 9,
+                            ),
+                            minimumSize: const Size(0, 38),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          onPressed: () => _openTracking(order),
+                          icon: const Icon(
+                            Icons.local_shipping_outlined,
+                            size: 16,
+                          ),
+                          label: const Text(
+                            'Lacak Kiriman',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (canComplain) ...[
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _buildComplaintButton(order, title),
+                        ),
+                      ],
+                    ],
+                  ),
+                ] else if (order.status == 'shipped') ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: _primary,
+                            side: const BorderSide(color: Color(0xFFBFDBFE)),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 9,
+                            ),
+                            minimumSize: const Size(0, 38),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          onPressed: () => _openTracking(order),
+                          icon: const Icon(
+                            Icons.local_shipping_outlined,
+                            size: 16,
+                          ),
+                          label: const Text(
+                            'Lacak Posisi',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (canComplain) ...[
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _buildComplaintButton(order, title),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: _emerald,
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      minimumSize: const Size(0, 40),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    onPressed: isBusy ? null : () => _confirmReceipt(order),
+                    icon: const Icon(Icons.check_circle_outline, size: 17),
+                    label: const Text(
+                      'Konfirmasi Pesanan Diterima',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ] else if (order.status == 'completed') ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: _emerald,
+                            side: const BorderSide(color: Color(0xFFA7F3D0)),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 9,
+                            ),
+                            minimumSize: const Size(0, 38),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          onPressed: () => _openTracking(order),
+                          icon: const Icon(Icons.history_rounded, size: 16),
+                          label: const Text(
+                            'Riwayat Kirim',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (canComplain) ...[
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _buildComplaintButton(order, title),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ],
             ),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF15803D),
-                ),
-                onPressed: isBusy ? null : () => _confirmReceipt(order),
-                icon: const Icon(Icons.check_circle_outline, size: 18),
-                label: const Text('Konfirmasi Pesanan Diterima'),
-              ),
-            ),
-          ] else if (order.status == 'completed') ...[
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFF15803D),
-                ),
-                onPressed: () => showOrderTrackingSheet(
-                  context,
-                  orderId: order.id,
-                  productName: order.items.isNotEmpty
-                      ? order.items.map((e) => e.productName).join(', ')
-                      : 'Pesanan #${order.id}',
-                  status: order.status,
-                  isSeller: false,
-                  courier: order.courier,
-                  trackingNumber: order.trackingNumber,
-                  shippingAddress: order.shippingAddress,
-                ),
-                icon: const Icon(Icons.history_outlined, size: 18),
-                label: const Text('Lihat Riwayat Pengiriman'),
-              ),
-            ),
-          ],
-          if (order.status == 'processing' ||
-              order.status == 'shipped' ||
-              order.status == 'completed' ||
-              (order.status == 'pending' && order.isPaid)) ...[
-            const SizedBox(height: 8),
-            _buildComplaintButton(order, title),
-          ],
+          ),
         ],
       ),
     );
@@ -834,60 +1321,22 @@ class _PesananSayaScreenState extends State<PesananSayaScreen> {
   Widget _buildComplaintButton(BuyerOrder order, String orderTitle) {
     final existing = _complaintsByOrderId[order.id];
     if (existing != null) {
-      return SizedBox(
-        width: double.infinity,
-        child: OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(
-            foregroundColor: const Color(0xFF7C3AED),
-          ),
-          onPressed: () async {
-            await Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => ComplaintThreadScreen(
-                  complaintId: existing.id,
-                  role: 'pembeli',
-                  repository: _complaintRepository,
-                  accentColor: _primary,
-                ),
-              ),
-            );
-            _loadOrders();
-          },
-          icon: const Icon(Icons.support_agent_outlined, size: 18),
-          label: Text(
-            'Lihat Komplain (${complaintStatusLabel(existing.status)})',
-          ),
-        ),
-      );
-    }
-
-    return SizedBox(
-      width: double.infinity,
-      child: OutlinedButton.icon(
+      return OutlinedButton.icon(
         style: OutlinedButton.styleFrom(
-          foregroundColor: const Color(0xFFB45309),
+          foregroundColor: const Color(0xFF6D28D9),
+          side: const BorderSide(color: Color(0xFFDDD6FE)),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          minimumSize: const Size(0, 38),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
         ),
         onPressed: () async {
-          final created = await showCreateComplaintDialog(
-            context,
-            orderId: order.id,
-            orderTitle: orderTitle,
-            repository: _complaintRepository,
-          );
-          if (created == null || !mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'Komplain ${created.ticketNumber} berhasil diajukan.',
-              ),
-            ),
-          );
           await Navigator.push(
             context,
             MaterialPageRoute(
               builder: (_) => ComplaintThreadScreen(
-                complaintId: created.id,
+                complaintId: existing.id,
                 role: 'pembeli',
                 repository: _complaintRepository,
                 accentColor: _primary,
@@ -896,8 +1345,60 @@ class _PesananSayaScreenState extends State<PesananSayaScreen> {
           );
           _loadOrders();
         },
-        icon: const Icon(Icons.report_problem_outlined, size: 18),
-        label: const Text('Ajukan Komplain'),
+        icon: const Icon(Icons.support_agent_outlined, size: 16),
+        label: Text(
+          'Komplain (${complaintStatusLabel(existing.status)})',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+        ),
+      );
+    }
+
+    return OutlinedButton.icon(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: const Color(0xFFB45309),
+        side: const BorderSide(color: Color(0xFFFDE68A)),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+        minimumSize: const Size(0, 38),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+        ),
+      ),
+      onPressed: () async {
+        final created = await showCreateComplaintDialog(
+          context,
+          orderId: order.id,
+          orderTitle: orderTitle,
+          repository: _complaintRepository,
+        );
+        if (created == null || !mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Komplain ${created.ticketNumber} berhasil diajukan.',
+            ),
+          ),
+        );
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => ComplaintThreadScreen(
+              complaintId: created.id,
+              role: 'pembeli',
+              repository: _complaintRepository,
+              accentColor: _primary,
+            ),
+          ),
+        );
+        _loadOrders();
+      },
+      icon: const Icon(Icons.report_problem_outlined, size: 16),
+      label: const Text(
+        'Ajukan Komplain',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
       ),
     );
   }

@@ -98,12 +98,16 @@ class BuyerOrderItem {
     required this.quantity,
     required this.unitPrice,
     required this.subtotal,
+    this.productId,
+    this.imageUrl,
   });
 
   final String productName;
   final int quantity;
   final int unitPrice;
   final int subtotal;
+  final String? productId;
+  final String? imageUrl;
 
   factory BuyerOrderItem.fromJson(Map<String, dynamic> json) {
     int parseInt(Object? raw, [int fallback = 0]) {
@@ -114,11 +118,15 @@ class BuyerOrderItem {
 
     final qty = parseInt(json['quantity'], 1);
     final unit = parseInt(json['unit_price']);
+    final img = (json['image_url'] ?? '').toString().trim();
+    final pid = (json['product_id'] ?? '').toString().trim();
     return BuyerOrderItem(
       productName: '${json['product_name'] ?? 'Produk'}',
       quantity: qty,
       unitPrice: unit,
       subtotal: parseInt(json['subtotal'], unit * qty),
+      productId: pid.isEmpty ? null : pid,
+      imageUrl: img.isEmpty ? null : img,
     );
   }
 }

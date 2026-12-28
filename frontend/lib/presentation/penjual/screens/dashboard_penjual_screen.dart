@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -198,112 +200,525 @@ class _DashboardPenjualScreenState extends State<DashboardPenjualScreen> {
     final holderCtrl = TextEditingController(
       text: (current['account_holder'] ?? '').toString(),
     );
+    const quickBanks = [
+      'BCA',
+      'BRI',
+      'BNI',
+      'Mandiri',
+      'DANA',
+      'GoPay',
+      'OVO',
+      'ShopeePay',
+    ];
     bool isSaving = false;
+    String? inlineError;
+
+    InputDecoration fieldDecoration({
+      required String hintText,
+      required IconData icon,
+    }) {
+      return InputDecoration(
+        hintText: hintText,
+        hintStyle: const TextStyle(fontSize: 13.5, color: Color(0xFF94A3B8)),
+        prefixIcon: Icon(icon, size: 19, color: _muted),
+        filled: true,
+        fillColor: const Color(0xFFF8FAFC),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 13,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: _border),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: _primary, width: 1.5),
+        ),
+      );
+    }
 
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Rekening Pembayaran Toko'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text(
-                  'Pembeli akan melihat nomor rekening ini saat melakukan transfer pembayaran.',
-                  style: TextStyle(fontSize: 12, color: Colors.black54),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: bankCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Nama Bank / E-Wallet',
-                    hintText: 'Contoh: BCA, BRI, DANA, GoPay',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: numberCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Nomor Rekening / No. E-Wallet',
-                    hintText: 'Contoh: 1234567890',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: holderCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Atas Nama Pemilik Rekening',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-              ],
+        builder: (context, setDialogState) {
+          final previewBank = bankCtrl.text.trim().isEmpty
+              ? 'NAMA BANK / E-WALLET'
+              : bankCtrl.text.trim().toUpperCase();
+          final previewNumber = numberCtrl.text.trim().isEmpty
+              ? '•••• •••• ••••'
+              : numberCtrl.text.trim();
+          final previewHolder = holderCtrl.text.trim().isEmpty
+              ? 'Nama Pemilik Rekening'
+              : holderCtrl.text.trim().toUpperCase();
+
+          return Dialog(
+            backgroundColor: Colors.white,
+            surfaceTintColor: Colors.transparent,
+            insetPadding: const EdgeInsets.symmetric(
+              horizontal: 20,
+              vertical: 24,
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: isSaving ? null : () => Navigator.pop(dialogContext),
-              child: const Text('Batal'),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
             ),
-            FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: _primary),
-              onPressed: isSaving
-                  ? null
-                  : () async {
-                      if (bankCtrl.text.trim().length < 2 ||
-                          numberCtrl.text.trim().length < 4 ||
-                          holderCtrl.text.trim().length < 2) {
-                        ScaffoldMessenger.of(this.context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Nama bank, nomor rekening, dan atas nama wajib diisi.',
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Header
+                    Row(
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: _blueTint,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: const Color(0xFFBFDBFE)),
+                          ),
+                          child: const Icon(
+                            Icons.account_balance_wallet_rounded,
+                            color: _primary,
+                            size: 21,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Rekening Pembayaran Toko',
+                                style: TextStyle(
+                                  fontSize: 16.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: _slate,
+                                ),
+                              ),
+                              SizedBox(height: 1),
+                              Text(
+                                'Tujuan transfer dari pembeli',
+                                style: TextStyle(fontSize: 12, color: _muted),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Tutup',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: isSaving
+                              ? null
+                              : () => Navigator.pop(dialogContext),
+                          icon: const Icon(
+                            Icons.close_rounded,
+                            color: _muted,
+                            size: 20,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+
+                    // Preview Kartu Rekening Live
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFF1D4ED8), Color(0xFF0F2D6B)],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        borderRadius: BorderRadius.circular(14),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x221D4ED8),
+                            blurRadius: 12,
+                            offset: Offset(0, 5),
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.18),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  previewBank,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.6,
+                                  ),
+                                ),
+                              ),
+                              const Spacer(),
+                              Icon(
+                                Icons.verified_user_outlined,
+                                color: Colors.white.withValues(alpha: 0.78),
+                                size: 18,
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          Text(
+                            previewNumber,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.1,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  previewHolder,
+                                  style: TextStyle(
+                                    color: Colors.white.withValues(alpha: 0.88),
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    letterSpacing: 0.4,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              Text(
+                                'NUSANIAGA',
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.55),
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.8,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+
+                    // Pilih Cepat Bank / E-Wallet
+                    const Text(
+                      'Pilih Cepat Bank / E-Wallet',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: _slate,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: quickBanks.map((bank) {
+                        final selected =
+                            bankCtrl.text.trim().toLowerCase() ==
+                            bank.toLowerCase();
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(999),
+                          onTap: () => setDialogState(() {
+                            bankCtrl.text = bank;
+                            inlineError = null;
+                          }),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 140),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 11,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: selected ? _primary : Colors.white,
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: selected
+                                    ? _primary
+                                    : const Color(0xFFE2E8F0),
+                              ),
+                            ),
+                            child: Text(
+                              bank,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: selected ? Colors.white : _slate,
+                              ),
                             ),
                           ),
                         );
-                        return;
-                      }
-                      setDialogState(() => isSaving = true);
-                      try {
-                        await _resolveRepository().saveBankAccount(
-                          bankName: bankCtrl.text.trim(),
-                          accountNumber: numberCtrl.text.trim(),
-                          accountHolder: holderCtrl.text.trim(),
-                        );
-                        if (!mounted) return;
-                        if (dialogContext.mounted) {
-                          Navigator.pop(dialogContext);
-                        }
-                        showPenjualNotification(
-                          this.context,
-                          'Rekening pembayaran berhasil disimpan.',
-                          type: PenjualNotificationType.success,
-                        );
-                      } catch (e) {
-                        if (!mounted) return;
-                        setDialogState(() => isSaving = false);
-                        showPenjualNotification(
-                          this.context,
-                          'Gagal menyimpan rekening: $e',
-                          type: PenjualNotificationType.error,
-                        );
-                      }
-                    },
-              child: isSaving
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 14),
+
+                    // Form Input
+                    const Text(
+                      'Nama Bank / E-Wallet',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: _slate,
                       ),
-                    )
-                  : const Text('Simpan'),
+                    ),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: bankCtrl,
+                      textCapitalization: TextCapitalization.words,
+                      onChanged: (_) => setDialogState(() => inlineError = null),
+                      decoration: fieldDecoration(
+                        hintText: 'Contoh: BCA, BRI, DANA, GoPay',
+                        icon: Icons.account_balance_rounded,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+
+                    const Text(
+                      'Nomor Rekening / No. E-Wallet',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: _slate,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: numberCtrl,
+                      keyboardType: TextInputType.number,
+                      onChanged: (_) => setDialogState(() => inlineError = null),
+                      decoration: fieldDecoration(
+                        hintText: 'Contoh: 1234567890',
+                        icon: Icons.numbers_rounded,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+
+                    const Text(
+                      'Atas Nama Pemilik Rekening',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: _slate,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: holderCtrl,
+                      textCapitalization: TextCapitalization.words,
+                      onChanged: (_) => setDialogState(() => inlineError = null),
+                      decoration: fieldDecoration(
+                        hintText: 'Sesuai buku tabungan / akun e-wallet',
+                        icon: Icons.person_outline_rounded,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Info Keamanan
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 11,
+                        vertical: 9,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF1F5F9),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            Icons.info_outline_rounded,
+                            size: 16,
+                            color: _muted,
+                          ),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Pastikan nomor & nama pemilik benar. Pembeli akan melihat detail ini saat checkout transfer.',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: _muted,
+                                height: 1.35,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    if (inlineError != null) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFEF2F2),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0xFFFECACA)),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.error_outline_rounded,
+                              size: 16,
+                              color: Color(0xFFDC2626),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                inlineError!,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: Color(0xFFB91C1C),
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+
+                    const SizedBox(height: 16),
+
+                    // Action Buttons
+                    Row(
+                      children: [
+                        Expanded(
+                          child: SizedBox(
+                            height: 44,
+                            child: OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: _slate,
+                                side: const BorderSide(
+                                  color: Color(0xFFCBD5E1),
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              onPressed: isSaving
+                                  ? null
+                                  : () => Navigator.pop(dialogContext),
+                              child: const Text(
+                                'Batal',
+                                style: TextStyle(fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          flex: 2,
+                          child: SizedBox(
+                            height: 44,
+                            child: FilledButton.icon(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: _primary,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              onPressed: isSaving
+                                  ? null
+                                  : () async {
+                                      if (bankCtrl.text.trim().length < 2 ||
+                                          numberCtrl.text.trim().length < 4 ||
+                                          holderCtrl.text.trim().length < 2) {
+                                        setDialogState(
+                                          () => inlineError =
+                                              'Nama bank, nomor rekening, dan atas nama wajib diisi dengan lengkap.',
+                                        );
+                                        return;
+                                      }
+                                      setDialogState(() {
+                                        isSaving = true;
+                                        inlineError = null;
+                                      });
+                                      try {
+                                        await _resolveRepository()
+                                            .saveBankAccount(
+                                              bankName: bankCtrl.text.trim(),
+                                              accountNumber: numberCtrl.text
+                                                  .trim(),
+                                              accountHolder: holderCtrl.text
+                                                  .trim(),
+                                            );
+                                        if (!mounted) return;
+                                        if (dialogContext.mounted) {
+                                          Navigator.pop(dialogContext);
+                                        }
+                                        showPenjualNotification(
+                                          this.context,
+                                          'Rekening pembayaran berhasil disimpan.',
+                                          type: PenjualNotificationType.success,
+                                        );
+                                      } catch (e) {
+                                        if (!mounted) return;
+                                        setDialogState(() {
+                                          isSaving = false;
+                                          inlineError =
+                                              'Gagal menyimpan rekening: $e';
+                                        });
+                                      }
+                                    },
+                              icon: isSaving
+                                  ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : const Icon(
+                                      Icons.check_rounded,
+                                      size: 18,
+                                    ),
+                              label: Text(
+                                isSaving ? 'Menyimpan...' : 'Simpan Rekening',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
 
@@ -393,6 +808,13 @@ class _DashboardPenjualScreenState extends State<DashboardPenjualScreen> {
                     child: Divider(height: 1, color: Color(0xFFF1F5F9)),
                   ),
                   actions: [
+                    const Padding(
+                      padding: EdgeInsets.only(right: 2),
+                      child: Tooltip(
+                        message: 'Indonesia',
+                        child: _SellerIndonesiaFlagBadge(),
+                      ),
+                    ),
                     NotificationBellButton(
                       iconColor: _slate,
                       extraBadgeCount: alerts.length,
@@ -969,6 +1391,7 @@ class _DashboardPenjualScreenState extends State<DashboardPenjualScreen> {
     final products = data?.products ?? const <SellerProduct>[];
     final fullName =
         (profile?['full_name'] ?? profile?['name'] ?? 'Penjual').toString();
+    final avatarUrl = (profile?['avatar_url'] ?? '').toString().trim();
     final storeName = (business?['name'] ?? '').toString().trim();
 
     return RefreshIndicator(
@@ -988,16 +1411,40 @@ class _DashboardPenjualScreenState extends State<DashboardPenjualScreen> {
             child: Row(
               children: [
                 Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: _primary,
-                    borderRadius: BorderRadius.circular(10),
+                  width: 40,
+                  height: 40,
+                  padding: const EdgeInsets.all(1.5),
+                  decoration: const BoxDecoration(
+                    color: Color(0xFF93C5FD),
+                    shape: BoxShape.circle,
                   ),
-                  child: const Icon(
-                    Icons.storefront_rounded,
-                    color: Colors.white,
-                    size: 20,
+                  child: ClipOval(
+                    child: SizedBox.expand(
+                      child: ColoredBox(
+                        color: const Color(0xFFE5E7EB),
+                        child: avatarUrl.isNotEmpty
+                            ? Image.network(
+                                avatarUrl,
+                                fit: BoxFit.cover,
+                                width: double.infinity,
+                                height: double.infinity,
+                                errorBuilder: (_, _, _) => const Center(
+                                  child: Icon(
+                                    Icons.person_rounded,
+                                    color: Color(0xFF6B7280),
+                                    size: 22,
+                                  ),
+                                ),
+                              )
+                            : const Center(
+                                child: Icon(
+                                  Icons.person_rounded,
+                                  color: Color(0xFF6B7280),
+                                  size: 22,
+                                ),
+                              ),
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -1561,10 +2008,28 @@ class _SellerBannerCarousel extends StatefulWidget {
 
 class _SellerBannerCarouselState extends State<_SellerBannerCarousel> {
   final _pageController = PageController();
+  Timer? _autoSlideTimer;
   int _currentIndex = 0;
 
   @override
+  void initState() {
+    super.initState();
+    if (widget.slides.length > 1) {
+      _autoSlideTimer = Timer.periodic(const Duration(seconds: 4), (_) {
+        if (!mounted || !_pageController.hasClients) return;
+        final nextIndex = (_currentIndex + 1) % widget.slides.length;
+        _pageController.animateToPage(
+          nextIndex,
+          duration: const Duration(milliseconds: 450),
+          curve: Curves.easeInOut,
+        );
+      });
+    }
+  }
+
+  @override
   void dispose() {
+    _autoSlideTimer?.cancel();
     _pageController.dispose();
     super.dispose();
   }
@@ -1662,21 +2127,52 @@ class _SellerBannerCarouselState extends State<_SellerBannerCarousel> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: List.generate(widget.slides.length, (index) {
             final active = index == _currentIndex;
-            return AnimatedContainer(
-              duration: const Duration(milliseconds: 220),
-              margin: const EdgeInsets.symmetric(horizontal: 3),
-              width: active ? 18 : 6,
-              height: 6,
-              decoration: BoxDecoration(
-                color: active
-                    ? widget.accentColor
-                    : const Color(0xFFCBD5E1),
-                borderRadius: BorderRadius.circular(999),
+            return GestureDetector(
+              onTap: () => _pageController.animateToPage(
+                index,
+                duration: const Duration(milliseconds: 350),
+                curve: Curves.easeInOut,
+              ),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                width: active ? 18 : 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  color: active
+                      ? widget.accentColor
+                      : const Color(0xFFCBD5E1),
+                  borderRadius: BorderRadius.circular(999),
+                ),
               ),
             );
           }),
         ),
       ],
+    );
+  }
+}
+
+class _SellerIndonesiaFlagBadge extends StatelessWidget {
+  const _SellerIndonesiaFlagBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 24,
+      height: 16,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(3),
+        border: Border.all(color: const Color(0xFFCBD5E1), width: 0.8),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: const Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: ColoredBox(color: Color(0xFFE50914))),
+          Expanded(child: ColoredBox(color: Colors.white)),
+        ],
+      ),
     );
   }
 }

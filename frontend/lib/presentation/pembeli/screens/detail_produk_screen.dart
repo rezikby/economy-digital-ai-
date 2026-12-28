@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/utils/saved_location_loader.dart';
 import '../../shared/use_current_location_button.dart';
@@ -72,6 +73,346 @@ class _DetailProdukScreenState extends State<DetailProdukScreen> {
       }
     }
     return buf.toString();
+  }
+
+  Future<void> _openNegotiateSheet() async {
+    final p = widget.product;
+    final name = (p['name'] ?? 'Produk').toString();
+    final category = (p['category'] ?? 'Umum').toString().trim();
+    final unit = (p['unit'] ?? 'pcs').toString().trim();
+    final unitLabel = unit.isEmpty ? 'pcs' : unit;
+    final catalogPrice = p['price'] is num
+        ? (p['price'] as num).toInt()
+        : int.tryParse('${p['price'] ?? 0}') ?? 0;
+    final storeName = (p['_store_name'] ?? '').toString().trim();
+    final fallbackLoc = (p['location'] ?? '').toString().trim();
+
+    final qtyCtrl = TextEditingController(text: '1');
+    final suggestedPrice = catalogPrice > 0
+        ? ((catalogPrice * 0.9) / 1000).round() * 1000
+        : 0;
+    final bidCtrl = TextEditingController(
+      text: suggestedPrice > 0 ? '$suggestedPrice' : '',
+    );
+    final locCtrl = TextEditingController(
+      text: _defaultAddress.isNotEmpty ? _defaultAddress : fallbackLoc,
+    );
+    bool isSubmitting = false;
+    String? sheetError;
+
+    final sent = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final qty = int.tryParse(qtyCtrl.text.trim()) ?? 1;
+          final safeQty = qty < 1 ? 1 : qty;
+          final bidUnit = int.tryParse(bidCtrl.text.trim()) ?? 0;
+          final totalBid = bidUnit * safeQty;
+          final totalCatalog = catalogPrice * safeQty;
+          final saving = totalCatalog - totalBid;
+
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              20,
+              20,
+              MediaQuery.viewInsetsOf(ctx).bottom + 24,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFDCFCE7),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Icon(
+                          Icons.local_offer_outlined,
+                          color: Color(0xFF16A34A),
+                          size: 20,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Tawar Harga Produk',
+                              style: TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w800,
+                                color: _navy,
+                              ),
+                            ),
+                            Text(
+                              '$name${storeName.isNotEmpty ? ' • $storeName' : ''}',
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                color: _muted,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: _border),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Harga Katalog',
+                          style: TextStyle(fontSize: 12.5, color: _muted),
+                        ),
+                        Text(
+                          'Rp ${_formatRupiah(catalogPrice)}/$unitLabel',
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: _navy,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        flex: 2,
+                        child: TextField(
+                          controller: qtyCtrl,
+                          keyboardType: TextInputType.number,
+                          onChanged: (_) => setSheetState(() {}),
+                          decoration: InputDecoration(
+                            labelText: 'Jumlah ($unitLabel)',
+                            border: const OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        flex: 3,
+                        child: TextField(
+                          controller: bidCtrl,
+                          keyboardType: TextInputType.number,
+                          onChanged: (_) => setSheetState(() {}),
+                          decoration: InputDecoration(
+                            labelText: 'Harga Tawar / $unitLabel',
+                            prefixText: 'Rp ',
+                            border: const OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: locCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Lokasi Pengiriman',
+                      hintText: 'Contoh: Pangkalpinang',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  if (bidUnit > 0) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF0FDF4),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFBBF7D0)),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Total Tawaran',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: Color(0xFF166534),
+                                ),
+                              ),
+                              Text(
+                                'Rp ${_formatRupiah(totalBid)}',
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF16A34A),
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (saving > 0)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF16A34A),
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Text(
+                                'Hemat Rp ${_formatRupiah(saving)}',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  if (sheetError != null) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      sheetError!,
+                      style: const TextStyle(
+                        color: Color(0xFFB91C1C),
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    height: 48,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFF16A34A),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      onPressed: isSubmitting
+                          ? null
+                          : () async {
+                              final user =
+                                  Supabase.instance.client.auth.currentUser;
+                              if (user == null) {
+                                setSheetState(
+                                  () => sheetError =
+                                      'Silakan login terlebih dahulu.',
+                                );
+                                return;
+                              }
+                              if (safeQty < 1 || bidUnit <= 0) {
+                                setSheetState(
+                                  () => sheetError =
+                                      'Masukkan jumlah dan harga tawar yang valid.',
+                                );
+                                return;
+                              }
+                              if (locCtrl.text.trim().length < 2) {
+                                setSheetState(
+                                  () => sheetError =
+                                      'Lokasi pengiriman wajib diisi.',
+                                );
+                                return;
+                              }
+                              setSheetState(() {
+                                isSubmitting = true;
+                                sheetError = null;
+                              });
+                              try {
+                                await Supabase.instance.client
+                                    .from('buyer_requests')
+                                    .insert({
+                                      'buyer_id': user.id,
+                                      'product_name': name,
+                                      'category':
+                                          category.isEmpty ? 'Umum' : category,
+                                      'quantity': safeQty,
+                                      'location': locCtrl.text.trim(),
+                                      'budget': totalBid,
+                                      'status': 'OPEN',
+                                    });
+                                if (sheetCtx.mounted) {
+                                  Navigator.pop(sheetCtx, true);
+                                }
+                              } catch (e) {
+                                setSheetState(() {
+                                  isSubmitting = false;
+                                  sheetError = 'Gagal mengirim tawaran: $e';
+                                });
+                              }
+                            },
+                      icon: isSubmitting
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(Icons.send_rounded, size: 18),
+                      label: Text(
+                        isSubmitting ? 'Mengirim...' : 'Kirim Tawaran Harga',
+                        style: const TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Tawaran dikirim ke Penjual lewat menu Penawaran Aktif. Balasan akan muncul di Penawaran Masuk (timer 5 menit).',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 11, color: _muted),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+
+    qtyCtrl.dispose();
+    bidCtrl.dispose();
+    locCtrl.dispose();
+
+    if (sent == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Tawaran terkirim! Cek balasan penjual di menu Penawaran Masuk.',
+          ),
+        ),
+      );
+    }
   }
 
   Future<void> _openCheckoutSheet() async {
@@ -164,10 +505,18 @@ class _DetailProdukScreenState extends State<DetailProdukScreen> {
     return Scaffold(
       backgroundColor: _bg,
       appBar: AppBar(
-        title: const Text('Detail Produk'),
-        backgroundColor: _primary,
-        foregroundColor: Colors.white,
+        title: const Text(
+          'Detail Produk',
+          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
+        ),
+        backgroundColor: Colors.white,
+        foregroundColor: const Color(0xFF1E293B),
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: Divider(height: 1, color: Color(0xFFF1F5F9)),
+        ),
       ),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 100),
@@ -392,7 +741,7 @@ class _DetailProdukScreenState extends State<DetailProdukScreen> {
       ),
       bottomNavigationBar: SafeArea(
         child: Container(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
           decoration: const BoxDecoration(
             color: Colors.white,
             border: Border(top: BorderSide(color: _border)),
@@ -400,41 +749,54 @@ class _DetailProdukScreenState extends State<DetailProdukScreen> {
           child: Row(
             children: [
               Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Harga Satuan',
-                      style: TextStyle(fontSize: 11.5, color: _muted),
-                    ),
-                    Text(
-                      'Rp ${_formatRupiah(price)}/$unitLabel',
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: _primary,
+                flex: 4,
+                child: SizedBox(
+                  height: 46,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF16A34A),
+                      side: const BorderSide(color: Color(0xFF86EFAC)),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                  ],
+                    onPressed: stock > 0 ? _openNegotiateSheet : null,
+                    icon: const Icon(Icons.local_offer_outlined, size: 17),
+                    label: const Text(
+                      'Tawar Harga',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
               Expanded(
+                flex: 5,
                 child: SizedBox(
-                  height: 48,
+                  height: 46,
                   child: FilledButton.icon(
                     style: FilledButton.styleFrom(
                       backgroundColor: _primary,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(12),
                       ),
                     ),
                     onPressed: stock > 0 ? _openCheckoutSheet : null,
-                    icon: const Icon(Icons.shopping_cart_checkout_rounded, size: 18),
+                    icon: const Icon(
+                      Icons.shopping_cart_checkout_rounded,
+                      size: 18,
+                    ),
                     label: Text(
                       stock > 0 ? 'Pesan Sekarang' : 'Stok Habis',
-                      style: const TextStyle(fontWeight: FontWeight.w700),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13.5,
+                      ),
                     ),
                   ),
                 ),

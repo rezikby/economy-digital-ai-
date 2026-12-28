@@ -177,6 +177,46 @@ def _attach_buyer_order_items(
         except SupabaseAPIError:
             pass
 
+    product_images_by_id: dict[str, str] = {}
+    product_images_by_name: dict[str, str] = {}
+    try:
+        prod_rows = supabase_request(
+            "GET",
+            "rest/v1/products",
+            access_token=access_token,
+            params={"select": "id,name,image_url"},
+        )
+        if isinstance(prod_rows, list):
+            for p in prod_rows:
+                if not isinstance(p, dict):
+                    continue
+                img = str(p.get("image_url") or "").strip()
+                if not img:
+                    continue
+                pid = str(p.get("id") or "").strip()
+                pname = str(p.get("name") or "").strip().lower()
+                if pid:
+                    product_images_by_id[pid] = img
+                if pname:
+                    product_images_by_name[pname] = img
+    except SupabaseAPIError:
+        pass
+
+    def _resolve_image(item: dict[str, Any]) -> str | None:
+        pid = str(item.get("product_id") or "").strip()
+        if pid and pid in product_images_by_id:
+            return product_images_by_id[pid]
+        raw_name = str(item.get("product_name") or "").strip().lower()
+        if raw_name in product_images_by_name:
+            return product_images_by_name[raw_name]
+        # Strip prefix seperti "[pengganti] " agar pesanan kirim ulang tetap tampil foto produknya
+        for prefix in ("[pengganti] ", "[pengganti]", "pengganti "):
+            if raw_name.startswith(prefix):
+                cleaned = raw_name[len(prefix):].strip()
+                if cleaned in product_images_by_name:
+                    return product_images_by_name[cleaned]
+        return None
+
     enriched: list[dict[str, Any]] = []
     for order in orders:
         order_copy = dict(order)
@@ -200,7 +240,15 @@ def _attach_buyer_order_items(
                     "subtotal": unit_price * qty,
                 }
             ]
-        order_copy["items"] = order_items
+        final_items: list[dict[str, Any]] = []
+        for item in order_items:
+            item_copy = dict(item)
+            if not item_copy.get("image_url"):
+                resolved = _resolve_image(item_copy)
+                if resolved:
+                    item_copy["image_url"] = resolved
+            final_items.append(item_copy)
+        order_copy["items"] = final_items
         enriched.append(order_copy)
     return enriched
 

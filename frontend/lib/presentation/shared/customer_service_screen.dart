@@ -632,14 +632,23 @@ class _CustomerServiceScreenState extends State<CustomerServiceScreen> {
     return Scaffold(
       backgroundColor: _bg,
       appBar: AppBar(
-        title: const Text('Customer Service (CS)'),
-        backgroundColor: _primary,
-        foregroundColor: Colors.white,
+        title: const Text(
+          'Customer Service (CS)',
+          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
+        ),
+        backgroundColor: Colors.white,
+        foregroundColor: const Color(0xFF1E293B),
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: Divider(height: 1, color: Color(0xFFF1F5F9)),
+        ),
         actions: [
           IconButton(
             tooltip: 'Muat ulang',
             onPressed: _loadTickets,
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(Icons.refresh_rounded),
           ),
         ],
       ),
@@ -951,14 +960,23 @@ class _CsTicketDetailScreenState extends State<_CsTicketDetailScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF4F7FC),
       appBar: AppBar(
-        title: Text((t?['ticket_number'] ?? 'Detail CS').toString()),
-        backgroundColor: widget.isAdmin ? _navy : _primary,
-        foregroundColor: Colors.white,
+        title: Text(
+          (t?['ticket_number'] ?? 'Detail CS').toString(),
+          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
+        ),
+        backgroundColor: Colors.white,
+        foregroundColor: const Color(0xFF1E293B),
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: Divider(height: 1, color: Color(0xFFF1F5F9)),
+        ),
         actions: [
           IconButton(
             tooltip: 'Muat ulang',
             onPressed: _loadDetail,
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(Icons.refresh_rounded),
           ),
         ],
       ),

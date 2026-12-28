@@ -90,10 +90,10 @@ class _SplashScreenState extends State<SplashScreen>
                     children: [
                       Image.asset(
                         'assets/images/logo_nusaniaga.png',
-                        width: 240,
+                        width: 180,
                         fit: BoxFit.contain,
                       ),
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 18),
                       const Text(
                         'Perdagangan Lokal Berbasis AI',
                         style: TextStyle(

@@ -189,28 +189,50 @@ class _PenawaranAktifScreenState extends State<PenawaranAktifScreen>
     return Scaffold(
       backgroundColor: penjualBgColor,
       appBar: AppBar(
-        title: const Text('Penawaran Aktif'),
-        backgroundColor: penjualPrimaryColor,
-        foregroundColor: Colors.white,
+        title: const Text(
+          'Penawaran Aktif',
+          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
+        ),
+        backgroundColor: Colors.white,
+        foregroundColor: const Color(0xFF1E293B),
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(Icons.refresh_rounded),
             tooltip: 'Muat ulang penawaran',
             onPressed: _isLoading || _isMutating ? null : _loadData,
           ),
         ],
-        bottom: TabBar(
-          controller: _tabController,
-          labelColor: Colors.white,
-          unselectedLabelColor: Colors.white70,
-          indicatorColor: Colors.white,
-          tabs: [
-            Tab(
-              text:
-                  'Permintaan Pembeli (${_bundle?.requests.length ?? 0})',
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(48),
+          child: Container(
+            decoration: const BoxDecoration(
+              border: Border(bottom: BorderSide(color: Color(0xFFE5E7EB))),
             ),
-            Tab(text: 'Penawaran Saya (${_bundle?.offers.length ?? 0})'),
-          ],
+            child: TabBar(
+              controller: _tabController,
+              labelColor: penjualPrimaryColor,
+              unselectedLabelColor: const Color(0xFF64748B),
+              labelStyle: const TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 13.5,
+              ),
+              unselectedLabelStyle: const TextStyle(
+                fontWeight: FontWeight.w500,
+                fontSize: 13.5,
+              ),
+              indicatorColor: penjualPrimaryColor,
+              indicatorWeight: 2.5,
+              tabs: [
+                Tab(
+                  text:
+                      'Permintaan Pembeli (${_bundle?.requests.length ?? 0})',
+                ),
+                Tab(text: 'Penawaran Saya (${_bundle?.offers.length ?? 0})'),
+              ],
+            ),
+          ),
         ),
       ),
       body: Column(

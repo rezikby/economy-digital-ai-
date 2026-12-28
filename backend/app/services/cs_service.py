@@ -39,6 +39,12 @@ def create_cs_ticket(
     category: str,
     subject: str,
     message: str,
+    order_id: str | None = None,
+    order_summary: str | None = None,
+    seller_id: str | None = None,
+    seller_name: str | None = None,
+    seller_phone: str | None = None,
+    store_name: str | None = None,
 ) -> dict[str, Any]:
     now = datetime.now(timezone.utc)
     tickets = _load_tickets()
@@ -53,6 +59,12 @@ def create_cs_ticket(
         "user_role": user_role,
         "category": category.strip() or "Lainnya",
         "subject": subject.strip(),
+        "order_id": (order_id or "").strip() or None,
+        "order_summary": (order_summary or "").strip() or None,
+        "seller_id": (seller_id or "").strip() or None,
+        "seller_name": (seller_name or "").strip() or None,
+        "seller_phone": (seller_phone or "").strip() or None,
+        "store_name": (store_name or "").strip() or None,
         "status": "OPEN",
         "created_at": now.isoformat(),
         "updated_at": now.isoformat(),

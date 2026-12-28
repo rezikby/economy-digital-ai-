@@ -17,8 +17,7 @@ class PenawaranMasukScreen extends StatefulWidget {
 }
 
 class _PenawaranMasukScreenState extends State<PenawaranMasukScreen> {
-  static const _bg = Color(0xFFF0F3F8);
-  static const _primary = Color(0xFF456BE8);
+  static const _primary = Color(0xFF2563EB);
   static const _ink = Color(0xFF1E293B);
 
   late final PembeliRepository _repository;
@@ -292,42 +291,90 @@ class _PenawaranMasukScreenState extends State<PenawaranMasukScreen> {
     ];
 
     return Scaffold(
-      backgroundColor: _bg,
+      backgroundColor: const Color(0xFFF4F7FC),
       appBar: AppBar(
-        title: const Text('Penawaran Masuk'),
-        backgroundColor: _primary,
-        foregroundColor: Colors.white,
+        title: const Text(
+          'Penawaran Masuk',
+          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
+        ),
+        backgroundColor: Colors.white,
+        foregroundColor: _ink,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: Divider(height: 1, color: Color(0xFFF1F5F9)),
+        ),
         actions: [
           IconButton(
             tooltip: 'Muat ulang',
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(Icons.refresh_rounded),
             onPressed: _loadOffers,
           ),
         ],
       ),
       body: Column(
         children: [
-          SizedBox(
-            height: 52,
-            child: ListView.separated(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              scrollDirection: Axis.horizontal,
-              itemCount: filters.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (context, index) {
-                final (value, label) = filters[index];
-                final selected = _selectedStatus == value;
-                return ChoiceChip(
-                  label: Text(label),
-                  selected: selected,
-                  onSelected: (_) {
-                    if (_selectedStatus != value) {
-                      setState(() => _selectedStatus = value);
-                      _loadOffers();
-                    }
-                  },
-                );
-              },
+          Container(
+            width: double.infinity,
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              border: Border(bottom: BorderSide(color: Color(0xFFE5E7EB))),
+            ),
+            child: SizedBox(
+              height: 52,
+              child: ListView.separated(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 9,
+                ),
+                scrollDirection: Axis.horizontal,
+                itemCount: filters.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (context, index) {
+                  final (value, label) = filters[index];
+                  final selected = _selectedStatus == value;
+                  return InkWell(
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: () {
+                      if (_selectedStatus != value) {
+                        setState(() => _selectedStatus = value);
+                        _loadOffers();
+                      }
+                    },
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: selected
+                            ? const Color(0xFFEFF6FF)
+                            : const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: selected
+                              ? const Color(0xFF93C5FD)
+                              : const Color(0xFFE5E7EB),
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight:
+                              selected ? FontWeight.w700 : FontWeight.w500,
+                          color: selected
+                              ? const Color(0xFF2563EB)
+                              : const Color(0xFF475569),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
             ),
           ),
           Expanded(child: _buildBody()),

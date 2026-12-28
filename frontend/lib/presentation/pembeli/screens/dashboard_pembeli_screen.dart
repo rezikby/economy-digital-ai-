@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -29,10 +31,21 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
   late Future<List<Map<String, dynamic>>> _productsFuture;
   bool _isLoggingOut = false;
   int _selectedTab = 0;
+  String _selectedCategory = 'Semua';
+  int _pendingOffersCount = 0;
+
+  static const _categories = [
+    'Semua',
+    'Pertanian',
+    'Perikanan',
+    'UMKM',
+    'Kerajinan',
+    'Perdagangan',
+  ];
 
   static const _bg = Color(0xFFF4F7FC);
   static const _primary = Color(0xFF2563EB);
-  static const _emerald = Color(0xFF059669);
+  static const _emerald = Color(0xFF16A34A);
   static const _emeraldSoft = Color(0xFFDCFCE7);
   static const _slate = Color(0xFF1E293B);
   static const _navy = Color(0xFF0F2D6B);
@@ -44,6 +57,21 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
     super.initState();
     _profileFuture = _loadProfile();
     _productsFuture = _loadLatestProducts();
+    _loadPendingOffersCount();
+  }
+
+  Future<void> _loadPendingOffersCount() async {
+    try {
+      final offers = await _pembeliRepo.fetchOffers(status: 'PENDING');
+      if (!mounted) return;
+      final now = DateTime.now();
+      final activeCount = offers
+          .where((o) => o.isPending && !o.isExpiredAt(now))
+          .length;
+      setState(() => _pendingOffersCount = activeCount);
+    } catch (_) {
+      // Abaikan jika gagal memuat badge penawaran
+    }
   }
 
   Future<Map<String, dynamic>?> _loadProfile() async {
@@ -99,6 +127,7 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
       _profileFuture = _loadProfile();
       _productsFuture = _loadLatestProducts();
     });
+    _loadPendingOffersCount();
   }
 
   String _formatRupiah(dynamic rawPrice) {
@@ -182,6 +211,13 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
                 child: Divider(height: 1, color: Color(0xFFF1F5F9)),
               ),
               actions: [
+                const Padding(
+                  padding: EdgeInsets.only(right: 2),
+                  child: Tooltip(
+                    message: 'Indonesia',
+                    child: _IndonesiaFlagBadge(),
+                  ),
+                ),
                 NotificationBellButton(
                   iconColor: _slate,
                   onOpenComplaint: (complaintId) {
@@ -224,13 +260,14 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
               backgroundColor: _primary,
               foregroundColor: Colors.white,
               elevation: 4,
+              extendedPadding: const EdgeInsets.symmetric(horizontal: 14),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14),
               ),
-              icon: const Icon(Icons.forum_rounded, size: 20),
+              icon: const Icon(Icons.forum_rounded, size: 19),
               label: const Text(
                 'Tanya AI',
-                style: TextStyle(fontWeight: FontWeight.w600),
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
               ),
               onPressed: () => showAiAssistantBottomSheet(
                 context,
@@ -429,6 +466,13 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
           );
         }
 
+        final avatarUrl = (profile?['avatar_url'] ?? '').toString().trim();
+        final savedLocation = savedLocationFromMaps(
+          profile: profile,
+          metadata: _supabase.auth.currentUser?.userMetadata,
+        );
+        final shortLocation = savedLocation.address.trim();
+
         return RefreshIndicator(
           onRefresh: () async => _refreshProfile(),
           child: ListView(
@@ -440,17 +484,40 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
                 child: Row(
                   children: [
                     Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFE5E7EB),
+                      width: 38,
+                      height: 38,
+                      padding: const EdgeInsets.all(1),
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFD1D5DB),
                         shape: BoxShape.circle,
-                        border: Border.all(color: const Color(0xFFD1D5DB)),
                       ),
-                      child: const Icon(
-                        Icons.person_rounded,
-                        color: Color(0xFF6B7280),
-                        size: 20,
+                      child: ClipOval(
+                        child: SizedBox.expand(
+                          child: ColoredBox(
+                            color: const Color(0xFFE5E7EB),
+                            child: avatarUrl.isNotEmpty
+                                ? Image.network(
+                                    avatarUrl,
+                                    fit: BoxFit.cover,
+                                    width: double.infinity,
+                                    height: double.infinity,
+                                    errorBuilder: (_, _, _) => const Center(
+                                      child: Icon(
+                                        Icons.person_rounded,
+                                        color: Color(0xFF6B7280),
+                                        size: 22,
+                                      ),
+                                    ),
+                                  )
+                                : const Center(
+                                    child: Icon(
+                                      Icons.person_rounded,
+                                      color: Color(0xFF6B7280),
+                                      size: 22,
+                                    ),
+                                  ),
+                          ),
+                        ),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -468,31 +535,53 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          const Text(
-                            'Belanja produk lokal langsung dari sumbernya',
-                            style: TextStyle(fontSize: 11.5, color: _muted),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                          if (shortLocation.isNotEmpty)
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.location_on_rounded,
+                                  size: 12.5,
+                                  color: _emerald,
+                                ),
+                                const SizedBox(width: 3),
+                                Expanded(
+                                  child: Text(
+                                    shortLocation,
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      color: _muted,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            )
+                          else
+                            const Text(
+                              'Belanja produk lokal langsung dari sumbernya',
+                              style: TextStyle(fontSize: 11.5, color: _muted),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                         ],
                       ),
                     ),
                     Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
+                        horizontal: 11,
+                        vertical: 5,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFECFDF5),
+                        color: _emerald,
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: const Color(0xFFA7F3D0)),
                       ),
                       child: const Text(
                         'Pembeli',
                         style: TextStyle(
                           fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                          color: _emerald,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
                         ),
                       ),
                     ),
@@ -583,12 +672,16 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
                     _QuickActionTile(
                       icon: Icons.local_offer_rounded,
                       label: 'Penawaran',
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const PenawaranMasukScreen(),
-                        ),
-                      ),
+                      badgeCount: _pendingOffersCount,
+                      onTap: () async {
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const PenawaranMasukScreen(),
+                          ),
+                        );
+                        _loadPendingOffersCount();
+                      },
                     ),
                     _QuickActionTile(
                       icon: Icons.live_help_rounded,
@@ -619,12 +712,12 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
                         width: 44,
                         height: 44,
                         decoration: BoxDecoration(
-                          color: const Color(0xFFECFDF5),
+                          color: _emerald,
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: const Icon(
                           Icons.store_rounded,
-                          color: _emerald,
+                          color: Colors.white,
                           size: 22,
                         ),
                       ),
@@ -715,6 +808,50 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
                   ),
                 ],
               ),
+              const SizedBox(height: 10),
+              // Filter Kategori Cepat
+              SizedBox(
+                height: 36,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: _categories.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  itemBuilder: (context, index) {
+                    final cat = _categories[index];
+                    final selected = _selectedCategory == cat;
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(20),
+                      onTap: () => setState(() => _selectedCategory = cat),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 160),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 13,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: selected ? _emerald : Colors.white,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: selected ? _emerald : _border,
+                          ),
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          cat,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight:
+                                selected ? FontWeight.w700 : FontWeight.w500,
+                            color: selected
+                                ? Colors.white
+                                : const Color(0xFF475569),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
               const SizedBox(height: 12),
               // 2-Column Product Grid
               FutureBuilder<List<Map<String, dynamic>>>(
@@ -726,7 +863,15 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
                       child: Center(child: CircularProgressIndicator()),
                     );
                   }
-                  final products = prodSnap.data ?? const [];
+                  final allProducts = prodSnap.data ?? const [];
+                  final products = _selectedCategory == 'Semua'
+                      ? allProducts
+                      : allProducts.where((p) {
+                          final cat = (p['category'] ?? '')
+                              .toString()
+                              .toLowerCase();
+                          return cat.contains(_selectedCategory.toLowerCase());
+                        }).toList();
                   if (products.isEmpty) {
                     return Container(
                       padding: const EdgeInsets.all(24),
@@ -735,17 +880,19 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
                         borderRadius: BorderRadius.circular(14),
                         border: Border.all(color: _border),
                       ),
-                      child: const Column(
+                      child: Column(
                         children: [
-                          Icon(
+                          const Icon(
                             Icons.inventory_2_outlined,
                             color: _muted,
                             size: 36,
                           ),
-                          SizedBox(height: 8),
+                          const SizedBox(height: 8),
                           Text(
-                            'Belum ada produk lokal tersedia.',
-                            style: TextStyle(color: _muted, fontSize: 13),
+                            _selectedCategory == 'Semua'
+                                ? 'Belum ada produk lokal tersedia.'
+                                : 'Belum ada produk di kategori $_selectedCategory.',
+                            style: const TextStyle(color: _muted, fontSize: 13),
                           ),
                         ],
                       ),
@@ -808,11 +955,13 @@ class _QuickActionTile extends StatelessWidget {
   final IconData icon;
   final String label;
   final VoidCallback onTap;
+  final int badgeCount;
 
   const _QuickActionTile({
     required this.icon,
     required this.label,
     required this.onTap,
+    this.badgeCount = 0,
   });
 
   @override
@@ -826,14 +975,49 @@ class _QuickActionTile extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 46,
-                height: 46,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF3F4F6),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(icon, color: const Color(0xFF1E293B), size: 22),
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Container(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF3F4F6),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(icon, color: const Color(0xFF1E293B), size: 22),
+                  ),
+                  if (badgeCount > 0)
+                    Positioned(
+                      right: -5,
+                      top: -5,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 2,
+                        ),
+                        constraints: const BoxConstraints(
+                          minWidth: 18,
+                          minHeight: 18,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFDC2626),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: Colors.white, width: 1.5),
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          badgeCount > 99 ? '99+' : '$badgeCount',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            height: 1,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
               const SizedBox(height: 8),
               Text(
@@ -938,7 +1122,7 @@ class _ProductGridCard extends StatelessWidget {
                     style: const TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF059669),
+                      color: Color(0xFF16A34A),
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -1007,10 +1191,28 @@ class _LocalTradeBannerCarousel extends StatefulWidget {
 
 class _LocalTradeBannerCarouselState extends State<_LocalTradeBannerCarousel> {
   final _pageController = PageController();
+  Timer? _autoSlideTimer;
   int _currentIndex = 0;
 
   @override
+  void initState() {
+    super.initState();
+    if (widget.slides.length > 1) {
+      _autoSlideTimer = Timer.periodic(const Duration(seconds: 4), (_) {
+        if (!mounted || !_pageController.hasClients) return;
+        final nextIndex = (_currentIndex + 1) % widget.slides.length;
+        _pageController.animateToPage(
+          nextIndex,
+          duration: const Duration(milliseconds: 450),
+          curve: Curves.easeInOut,
+        );
+      });
+    }
+  }
+
+  @override
   void dispose() {
+    _autoSlideTimer?.cancel();
     _pageController.dispose();
     super.dispose();
   }
@@ -1108,21 +1310,52 @@ class _LocalTradeBannerCarouselState extends State<_LocalTradeBannerCarousel> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: List.generate(widget.slides.length, (index) {
             final active = index == _currentIndex;
-            return AnimatedContainer(
-              duration: const Duration(milliseconds: 220),
-              margin: const EdgeInsets.symmetric(horizontal: 3),
-              width: active ? 18 : 6,
-              height: 6,
-              decoration: BoxDecoration(
-                color: active
-                    ? widget.accentColor
-                    : const Color(0xFFCBD5E1),
-                borderRadius: BorderRadius.circular(999),
+            return GestureDetector(
+              onTap: () => _pageController.animateToPage(
+                index,
+                duration: const Duration(milliseconds: 350),
+                curve: Curves.easeInOut,
+              ),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                width: active ? 18 : 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  color: active
+                      ? widget.accentColor
+                      : const Color(0xFFCBD5E1),
+                  borderRadius: BorderRadius.circular(999),
+                ),
               ),
             );
           }),
         ),
       ],
+    );
+  }
+}
+
+class _IndonesiaFlagBadge extends StatelessWidget {
+  const _IndonesiaFlagBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 24,
+      height: 16,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(3),
+        border: Border.all(color: const Color(0xFFCBD5E1), width: 0.8),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: const Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: ColoredBox(color: Color(0xFFE50914))),
+          Expanded(child: ColoredBox(color: Colors.white)),
+        ],
+      ),
     );
   }
 }

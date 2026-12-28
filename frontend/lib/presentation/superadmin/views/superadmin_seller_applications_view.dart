@@ -5,21 +5,126 @@ class _SuperAdminSellerApplicationsView extends StatelessWidget {
 
   final SellerApplicationsController controller;
 
+  void _openImageZoom(BuildContext context, String title, String imageUrl) {
+    showDialog<void>(
+      context: context,
+      builder: (zoomCtx) => AlertDialog(
+        title: Text(title),
+        content: SizedBox(
+          width: 480,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Image.network(
+              imageUrl,
+              fit: BoxFit.contain,
+              errorBuilder: (_, _, _) => const Padding(
+                padding: EdgeInsets.all(24),
+                child: Text('Gagal memuat gambar.'),
+              ),
+            ),
+          ),
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(zoomCtx),
+            child: const Text('Tutup'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _showDetails(
     BuildContext context,
     SellerApplication application,
   ) {
+    final photoUrl = application.photoUrl?.trim() ?? '';
+    final docs = application.documentUrls
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+
     return showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(application.businessName),
         content: SizedBox(
-          width: 460,
+          width: 480,
           child: SingleChildScrollView(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (photoUrl.isNotEmpty) ...[
+                  const Text(
+                    'Foto Tempat Usaha / Produk',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 6),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () => _openImageZoom(
+                      dialogContext,
+                      'Foto Usaha — ${application.businessName}',
+                      photoUrl,
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: Image.network(
+                        photoUrl,
+                        width: double.infinity,
+                        height: 180,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => Container(
+                          height: 100,
+                          color: const Color(0xFFF1F5F9),
+                          alignment: Alignment.center,
+                          child: const Text('Gagal memuat foto usaha.'),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                if (docs.isNotEmpty) ...[
+                  const Text(
+                    'Dokumen Pendukung',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (var i = 0; i < docs.length; i++)
+                        InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: () => _openImageZoom(
+                            dialogContext,
+                            'Dokumen ${i + 1} — ${application.businessName}',
+                            docs[i],
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: Image.network(
+                              docs[i],
+                              width: 96,
+                              height: 96,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) => Container(
+                                width: 96,
+                                height: 96,
+                                color: const Color(0xFFF1F5F9),
+                                alignment: Alignment.center,
+                                child: const Icon(Icons.description_outlined),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 for (final entry in application.fields.entries)
                   if (entry.key != 'photo_url' && entry.key != 'document_urls')
                     _ApplicationDetail(
