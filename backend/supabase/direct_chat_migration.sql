@@ -16,9 +16,15 @@ create table if not exists public.direct_conversations (
     last_message text not null default '',
     last_message_at timestamptz not null default now(),
     created_at timestamptz not null default now(),
-    constraint direct_conversations_distinct_users check (buyer_id <> seller_id),
-    constraint direct_conversations_pair_unique unique (buyer_id, seller_id)
+    constraint direct_conversations_distinct_users check (buyer_id <> seller_id)
 );
+
+-- Pisahkan ruang chat per kombinasi (pembeli, penjual, produk)
+alter table public.direct_conversations
+    drop constraint if exists direct_conversations_pair_unique;
+
+create unique index if not exists idx_direct_conversations_pair_product
+    on public.direct_conversations (buyer_id, seller_id, coalesce(product_id, ''));
 
 create table if not exists public.direct_messages (
     id uuid primary key default gen_random_uuid(),

@@ -109,13 +109,16 @@ class DirectChatHelper {
         }
       }
 
-      // Cari percakapan yang sudah ada antara pembeli & penjual ini.
-      var conv = await client
+      // Cari percakapan yang sudah ada untuk kombinasi (pembeli, penjual, produk).
+      var convQuery = client
           .from('direct_conversations')
           .select('*')
           .eq('buyer_id', currentUser.id)
-          .eq('seller_id', sellerId)
-          .maybeSingle();
+          .eq('seller_id', sellerId);
+      convQuery = productId.isEmpty
+          ? convQuery.isFilter('product_id', null)
+          : convQuery.eq('product_id', productId);
+      var conv = await convQuery.maybeSingle();
 
       if (conv == null) {
         conv = await client
@@ -133,11 +136,10 @@ class DirectChatHelper {
             .select('*')
             .single();
       } else {
-        // Perbarui konteks produk yang sedang ditanyakan.
+        // Perbarui nama & metadata produk yang sama jika berubah.
         conv = await client
             .from('direct_conversations')
             .update({
-              'product_id': productId.isEmpty ? null : productId,
               'product_name': productName,
               'product_price': productPrice,
               'product_image_url': productImage,
