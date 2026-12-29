@@ -464,17 +464,37 @@ def accept_buyer_offer(
                 "GET",
                 "rest/v1/products",
                 params={
-                    "select": "id,business_id,unit",
+                    "select": "id,name,business_id,unit",
                     "seller_id": f"eq.{seller_id}",
-                    "limit": "1",
+                    "limit": "50",
                 },
             )
             if isinstance(seller_prods, list) and seller_prods:
-                product_id = seller_prods[0].get("id")
-                if business_id is None and seller_prods[0].get("business_id") is not None:
-                    business_id = str(seller_prods[0]["business_id"])
-                if seller_prods[0].get("unit"):
-                    unit = str(seller_prods[0]["unit"]).strip() or "pcs"
+                target_name = product_name.strip().lower()
+                matched_prod = next(
+                    (
+                        row
+                        for row in seller_prods
+                        if str(row.get("name") or "").strip().lower() == target_name
+                    ),
+                    None,
+                )
+                if matched_prod is None and target_name:
+                    matched_prod = next(
+                        (
+                            row
+                            for row in seller_prods
+                            if target_name in str(row.get("name") or "").strip().lower()
+                            or str(row.get("name") or "").strip().lower() in target_name
+                        ),
+                        None,
+                    )
+                chosen_prod = matched_prod or seller_prods[0]
+                product_id = chosen_prod.get("id")
+                if business_id is None and chosen_prod.get("business_id") is not None:
+                    business_id = str(chosen_prod["business_id"])
+                if chosen_prod.get("unit"):
+                    unit = str(chosen_prod["unit"]).strip() or "pcs"
         except SupabaseAPIError:
             pass
 
@@ -497,6 +517,7 @@ def accept_buyer_offer(
         shipping_address = f"{shipping_address} (HP: {payload.phone.strip()})"
 
     public_offer_id: str | None = None
+    public_offer_error: SupabaseAPIError | None = None
     if business_id is not None and product_id is not None:
         try:
             created_offers = supabase_service_request(
@@ -520,8 +541,14 @@ def accept_buyer_offer(
             )
             if isinstance(created_offers, list) and created_offers:
                 public_offer_id = str(created_offers[0]["id"])
-        except SupabaseAPIError:
-            pass
+        except SupabaseAPIError as exc:
+            public_offer_error = exc
+
+    if public_offer_id is None and public_offer_error is not None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Gagal membuat data penawaran: {public_offer_error}",
+        )
 
     order_payload_full: dict[str, Any] = {
         "buyer_id": str(current_user.id),
