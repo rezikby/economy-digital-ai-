@@ -16,7 +16,7 @@ import 'presentation/superadmin/screens/superadmin_login_screen.dart';
 
 const _backendApiUrl = String.fromEnvironment(
   'BACKEND_API_URL',
-  defaultValue: 'http://127.0.0.1:8000',
+  defaultValue: 'https://nusaniaga-api.vercel.app',
 );
 
 Future<void> main() async {

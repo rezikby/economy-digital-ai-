@@ -7,7 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 const _defaultBackendUrl = String.fromEnvironment(
   'BACKEND_API_URL',
-  defaultValue: 'http://127.0.0.1:8000',
+  defaultValue: 'https://nusaniaga-api.vercel.app',
 );
 
 const _csCategories = [

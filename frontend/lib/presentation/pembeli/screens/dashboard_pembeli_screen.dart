@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/services/local_notification_service.dart';
 import '../../../core/utils/saved_location_loader.dart';
 import '../../shared/ai_chat_sheet.dart';
 import '../../shared/complaint_widgets.dart';
@@ -59,6 +60,7 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
     _profileFuture = _loadProfile();
     _productsFuture = _loadLatestProducts();
     _loadPendingOffersCount();
+    LocalNotificationService.instance.start();
   }
 
   Future<void> _loadPendingOffersCount() async {
@@ -170,6 +172,7 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
 
     setState(() => _isLoggingOut = true);
     try {
+      LocalNotificationService.instance.reset();
       await _supabase.auth.signOut();
       if (!mounted) return;
       Navigator.of(context).pushNamedAndRemoveUntil('/login', (_) => false);

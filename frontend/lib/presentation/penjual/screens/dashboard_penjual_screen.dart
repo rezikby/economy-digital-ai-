@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/services/local_notification_service.dart';
 import '../../../core/utils/saved_location_loader.dart';
 import '../../shared/ai_chat_sheet.dart';
 import '../../shared/complaint_widgets.dart';
@@ -58,6 +59,9 @@ class _DashboardPenjualScreenState extends State<DashboardPenjualScreen> {
     super.initState();
     _repository = widget.repository;
     _dashboardFuture = _loadDashboard();
+    if (widget.profileLoader == null) {
+      LocalNotificationService.instance.start();
+    }
   }
 
   PenjualRepository _resolveRepository() {
@@ -751,6 +755,7 @@ class _DashboardPenjualScreenState extends State<DashboardPenjualScreen> {
 
     setState(() => _isLoggingOut = true);
     try {
+      LocalNotificationService.instance.reset();
       await Supabase.instance.client.auth.signOut();
       if (!mounted) return;
       Navigator.of(context).pushNamedAndRemoveUntil('/login', (_) => false);

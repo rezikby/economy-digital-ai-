@@ -24,7 +24,7 @@ class SuperAdminLoginScreen extends StatefulWidget {
 class _SuperAdminLoginScreenState extends State<SuperAdminLoginScreen> {
   static const _defaultBackendApiUrl = String.fromEnvironment(
     'BACKEND_API_URL',
-    defaultValue: 'http://127.0.0.1:8000',
+    defaultValue: 'https://nusaniaga-api.vercel.app',
   );
 
   late final AuthService _authService;

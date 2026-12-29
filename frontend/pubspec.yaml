@@ -43,6 +43,7 @@ dependencies:
   iconsax_flutter: ^1.0.1
   geolocator: ^14.2.0
   geocoding: ^5.1.0
+  flutter_local_notifications: ^23.2.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

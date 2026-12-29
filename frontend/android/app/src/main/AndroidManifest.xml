@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Izin internet wajib untuk rilis APK (Supabase, backend AI, dan gambar) -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Izin notifikasi lokal Android 13+ -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Izin lokasi runtime: hanya digunakan saat pengguna menekan tombol "Gunakan Lokasi Saat Ini" -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />

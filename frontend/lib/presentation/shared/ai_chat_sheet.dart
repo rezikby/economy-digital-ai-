@@ -25,7 +25,7 @@ class AiAssistantChatPanel extends StatefulWidget {
 
   static const _defaultBackendUrl = String.fromEnvironment(
     'BACKEND_API_URL',
-    defaultValue: 'http://127.0.0.1:8000',
+    defaultValue: 'https://nusaniaga-api.vercel.app',
   );
 
   final VoidCallback onClose;
