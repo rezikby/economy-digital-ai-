@@ -123,7 +123,7 @@ cd frontend
 cp .env.example .env
 # Isi SUPABASE_URL, SUPABASE_ANON_KEY, dan URL backend bila berbeda
 flutter pub get
-flutter run -d chrome --web-port 5173
+flutter run --dart-define=BACKEND_API_URL=https://nusaniaga-api.vercel.app
 ```
 
 > **Catatan Keamanan:** Jangan pernah meng-commit file `.env`, `SUPABASE_SERVICE_ROLE_KEY`, atau `GEMINI_API_KEY` ke repository.
