@@ -143,6 +143,50 @@ $$;
 revoke all on function public.get_direct_chat_peers() from public;
 grant execute on function public.get_direct_chat_peers() to authenticated, service_role;
 
+-- Trigger otomatis: isi nama asli toko/akun penjual & pembeli meski RLS membatasi baca tabel profiles/businesses
+create or replace function public.fill_direct_conversation_names()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+    v_store_name text;
+    v_buyer_name text;
+begin
+    select coalesce(nullif(btrim(b.name), ''), nullif(btrim(p.full_name), ''))
+      into v_store_name
+      from public.profiles p
+      left join public.businesses b on b.owner_id = p.id
+     where p.id = new.seller_id
+     order by b.created_at desc nulls last
+     limit 1;
+
+    if v_store_name is not null then
+        new.store_name := v_store_name;
+    end if;
+
+    select nullif(btrim(p.full_name), '')
+      into v_buyer_name
+      from public.profiles p
+     where p.id = new.buyer_id
+     limit 1;
+
+    if v_buyer_name is not null then
+        new.buyer_name := v_buyer_name;
+    end if;
+
+    return new;
+end;
+$$;
+
+drop trigger if exists trg_fill_direct_conversation_names on public.direct_conversations;
+create trigger trg_fill_direct_conversation_names
+    before insert or update of buyer_id, seller_id, store_name, buyer_name
+    on public.direct_conversations
+    for each row
+    execute function public.fill_direct_conversation_names();
+
 notify pgrst, 'reload schema';
 
 commit;

@@ -331,7 +331,9 @@ class _DirectChatInboxScreenState extends State<DirectChatInboxScreen> {
           .order('last_message_at', ascending: false);
 
       final list = List<Map<String, dynamic>>.from(
-        (rows as List).map((e) => Map<String, dynamic>.from(e as Map)),
+        (rows as List)
+            .map((e) => Map<String, dynamic>.from(e as Map))
+            .where((c) => (c['last_message'] ?? '').toString().trim().isNotEmpty),
       );
 
       // Ambil nama & foto profil asli lawan bicara lewat RPC aman
