@@ -7,6 +7,7 @@ import '../../../core/utils/saved_location_loader.dart';
 import '../../shared/ai_chat_sheet.dart';
 import '../../shared/complaint_widgets.dart';
 import '../../shared/customer_service_screen.dart';
+import '../../shared/direct_chat_screen.dart';
 import '../../shared/notification_bell_button.dart';
 import '../../shared/use_current_location_button.dart';
 import '../../shared/user_profile_view.dart';
@@ -815,6 +816,7 @@ class _DashboardPenjualScreenState extends State<DashboardPenjualScreen> {
                         child: _SellerIndonesiaFlagBadge(),
                       ),
                     ),
+                    const DirectChatIconButton(iconColor: _slate),
                     NotificationBellButton(
                       iconColor: _slate,
                       extraBadgeCount: alerts.length,

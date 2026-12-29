@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/utils/saved_location_loader.dart';
+import '../../shared/direct_chat_screen.dart';
 import '../../shared/use_current_location_button.dart';
 import '../repositories/pembeli_repository.dart';
 import 'pesanan_saya_screen.dart';
@@ -748,6 +749,30 @@ class _DetailProdukScreenState extends State<DetailProdukScreen> {
           ),
           child: Row(
             children: [
+              SizedBox(
+                width: 46,
+                height: 46,
+                child: OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: const Color(0xFFEFF6FF),
+                    foregroundColor: _primary,
+                    side: const BorderSide(color: Color(0xFFBFDBFE)),
+                    padding: EdgeInsets.zero,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onPressed: () => DirectChatHelper.openProductChat(
+                    context,
+                    product: p,
+                  ),
+                  child: const Tooltip(
+                    message: 'Chat Penjual',
+                    child: Icon(Icons.chat_bubble_outline_rounded, size: 20),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
               Expanded(
                 flex: 4,
                 child: SizedBox(
@@ -764,7 +789,7 @@ class _DetailProdukScreenState extends State<DetailProdukScreen> {
                     onPressed: stock > 0 ? _openNegotiateSheet : null,
                     icon: const Icon(Icons.local_offer_outlined, size: 17),
                     label: const Text(
-                      'Tawar Harga',
+                      'Tawar',
                       style: TextStyle(
                         fontWeight: FontWeight.w700,
                         fontSize: 13,
@@ -773,7 +798,7 @@ class _DetailProdukScreenState extends State<DetailProdukScreen> {
                   ),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               Expanded(
                 flex: 5,
                 child: SizedBox(
@@ -792,7 +817,7 @@ class _DetailProdukScreenState extends State<DetailProdukScreen> {
                       size: 18,
                     ),
                     label: Text(
-                      stock > 0 ? 'Pesan Sekarang' : 'Stok Habis',
+                      stock > 0 ? 'Pesan' : 'Stok Habis',
                       style: const TextStyle(
                         fontWeight: FontWeight.w700,
                         fontSize: 13.5,

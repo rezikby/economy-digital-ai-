@@ -7,6 +7,7 @@ import '../../../core/utils/saved_location_loader.dart';
 import '../../shared/ai_chat_sheet.dart';
 import '../../shared/complaint_widgets.dart';
 import '../../shared/customer_service_screen.dart';
+import '../../shared/direct_chat_screen.dart';
 import '../../shared/notification_bell_button.dart';
 import '../../shared/user_profile_view.dart';
 import '../repositories/pembeli_repository.dart';
@@ -218,6 +219,7 @@ class _DashboardPembeliScreenState extends State<DashboardPembeliScreen> {
                     child: _IndonesiaFlagBadge(),
                   ),
                 ),
+                const DirectChatIconButton(iconColor: _slate),
                 NotificationBellButton(
                   iconColor: _slate,
                   onOpenComplaint: (complaintId) {
