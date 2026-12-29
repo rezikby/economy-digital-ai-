@@ -1,10 +1,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Izin internet wajib untuk rilis APK (Supabase, backend AI, dan gambar) -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <!-- Izin lokasi runtime: hanya digunakan saat pengguna menekan tombol "Gunakan Lokasi Saat Ini" -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
     <application
-        android:label="aplikasi_economy_digital_ai"
+        android:label="Nusaniaga"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

@@ -3,7 +3,10 @@ from pathlib import Path
 from typing import Any
 
 
-_STORE_PATH = Path(__file__).resolve().parents[2] / "data" / "seller_bank_accounts.json"
+from app.core.storage import get_data_file
+
+
+_STORE_PATH = get_data_file("seller_bank_accounts.json")
 
 
 def _read_store() -> dict[str, dict[str, str]]:

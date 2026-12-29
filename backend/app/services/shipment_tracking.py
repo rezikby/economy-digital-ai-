@@ -4,9 +4,10 @@ from pathlib import Path
 from typing import Any
 
 
-_TRACKING_FILE = (
-    Path(__file__).resolve().parents[2] / "data" / "shipment_tracking.json"
-)
+from app.core.storage import get_data_file
+
+
+_TRACKING_FILE = get_data_file("shipment_tracking.json")
 
 
 def _load_all() -> dict[str, list[dict[str, Any]]]:

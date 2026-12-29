@@ -5,7 +5,10 @@ from pathlib import Path
 from typing import Any
 
 
-_CS_FILE = Path(__file__).resolve().parents[2] / "data" / "cs_tickets.json"
+from app.core.storage import get_data_file
+
+
+_CS_FILE = get_data_file("cs_tickets.json")
 
 VALID_CS_STATUSES = {"OPEN", "IN_PROGRESS", "RESOLVED", "CLOSED"}
 

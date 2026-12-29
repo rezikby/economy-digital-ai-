@@ -4,9 +4,10 @@ from pathlib import Path
 from typing import Any
 
 
-_REFUND_FILE = (
-    Path(__file__).resolve().parents[2] / "data" / "complaint_refunds.json"
-)
+from app.core.storage import get_data_file
+
+
+_REFUND_FILE = get_data_file("complaint_refunds.json")
 
 
 def _load_all() -> dict[str, dict[str, Any]]:

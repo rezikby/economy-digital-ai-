@@ -27,12 +27,11 @@ from app.services.ai_policy import (
     format_policy_rules,
     get_ai_policy_for_user,
 )
+from app.core.storage import get_data_file
 from app.services.seller_bank import get_seller_bank_account
 
 
-_PENDING_ACTIONS_FILE = (
-    Path(__file__).resolve().parents[2] / "data" / "ai_pending_actions.json"
-)
+_PENDING_ACTIONS_FILE = get_data_file("ai_pending_actions.json")
 _ACTION_TTL_MINUTES = 15
 _BULK_ACCOUNT_PAGE_SIZE = 500
 _BULK_ACCOUNT_PREVIEW_LIMIT = 25
