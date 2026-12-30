@@ -1,8 +1,14 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'auth/auth_service.dart';
 import 'auth/supabase_auth_service.dart';
+import 'core/services/local_notification_service.dart';
 import 'presentation/auth/login_screen.dart';
 import 'presentation/auth/onboarding_screen.dart';
 import 'presentation/auth/register_screen.dart';
@@ -21,6 +27,15 @@ const _backendApiUrl = String.fromEnvironment(
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    try {
+      await Firebase.initializeApp();
+      FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+    } catch (e) {
+      debugPrint('Firebase init error: $e');
+    }
+  }
 
   await Supabase.initialize(
     url: 'https://dzbphbhgbaguajgiuzpi.supabase.co',

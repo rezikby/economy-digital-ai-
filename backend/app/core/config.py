@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     supabase_service_role_key: str = ""
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash-lite"
+    firebase_service_account_json: str = ""
     cors_origins: list[str] = [
         "http://localhost:5173",
         "http://127.0.0.1:5173",

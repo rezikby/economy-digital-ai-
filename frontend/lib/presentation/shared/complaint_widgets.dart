@@ -1176,6 +1176,25 @@ class _ComplaintThreadScreenState extends State<ComplaintThreadScreen> {
             (info['status'] ?? '').toString().toUpperCase() == 'REFUNDED';
         final refundAmount = info['refund_amount'];
         final refundNote = (info['note'] ?? '').toString().trim();
+        final infoProofUrl = (info['proof_url'] ?? '').toString().trim();
+
+        // Cari lampiran bukti_refund_* terbaru dari Supabase Storage agar tetap
+        // muncul meski Vercel cold start atau signed URL lama kedaluwarsa.
+        String attachmentProofUrl = '';
+        for (final att in (_detail?.attachments ?? const <ComplaintAttachment>[]).reversed) {
+          if (att.isImage &&
+              att.fileName.toLowerCase().startsWith('bukti_refund_') &&
+              att.moderationStatus != 'REMOVED' &&
+              (att.signedUrl ?? '').isNotEmpty) {
+            attachmentProofUrl = att.signedUrl!;
+            break;
+          }
+        }
+        final proofUrl = attachmentProofUrl.isNotEmpty
+            ? attachmentProofUrl
+            : infoProofUrl;
+        final hasRefundProof = proofUrl.isNotEmpty;
+        final showDone = isRefunded || hasRefundProof;
 
         return Container(
           width: double.infinity,
@@ -1197,7 +1216,7 @@ class _ComplaintThreadScreenState extends State<ComplaintThreadScreen> {
                   ),
                   const SizedBox(width: 6),
                   Text(
-                    isRefunded
+                    showDone
                         ? 'Pengembalian Dana Selesai ✓'
                         : 'Proses Pengembalian Dana (Refund)',
                     style: const TextStyle(
@@ -1218,7 +1237,7 @@ class _ComplaintThreadScreenState extends State<ComplaintThreadScreen> {
                     color: Color(0xFF1E293B),
                   ),
                 )
-              else
+              else if (!showDone)
                 const Text(
                   'Menunggu pembeli mengisi rekening / e-wallet tujuan pengembalian dana.',
                   style: TextStyle(fontSize: 12, color: Colors.black54),
@@ -1234,7 +1253,47 @@ class _ComplaintThreadScreenState extends State<ComplaintThreadScreen> {
                   ),
                 ),
               ],
-              if (widget.role == 'pembeli' && !isRefunded) ...[
+              if (hasRefundProof) ...[
+                const SizedBox(height: 8),
+                const Text(
+                  'Bukti Transfer Refund (ketuk untuk perbesar):',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF1E293B),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () => _openImagePreviewDialog(
+                    'Bukti Transfer Refund',
+                    proofUrl,
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image.network(
+                      proofUrl,
+                      height: 150,
+                      width: double.infinity,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF1F5F9),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Text(
+                          'Foto bukti refund belum dapat dimuat.',
+                          style: TextStyle(fontSize: 12, color: Colors.black54),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+              if (widget.role == 'pembeli' && !showDone) ...[
                 const SizedBox(height: 8),
                 SizedBox(
                   width: double.infinity,
@@ -1254,7 +1313,7 @@ class _ComplaintThreadScreenState extends State<ComplaintThreadScreen> {
                   ),
                 ),
               ],
-              if (widget.role == 'penjual' && !isRefunded) ...[
+              if (widget.role == 'penjual' && !showDone) ...[
                 const SizedBox(height: 8),
                 SizedBox(
                   width: double.infinity,
@@ -1265,8 +1324,8 @@ class _ComplaintThreadScreenState extends State<ComplaintThreadScreen> {
                     onPressed: _isSending
                         ? null
                         : () => _openSellerRefundProofDialog(c),
-                    icon: const Icon(Icons.payments_outlined, size: 17),
-                    label: const Text('Konfirmasi Transfer Pengembalian Dana'),
+                    icon: const Icon(Icons.upload_file_outlined, size: 17),
+                    label: const Text('Upload Bukti Transfer Refund'),
                   ),
                 ),
               ],
@@ -1380,89 +1439,269 @@ class _ComplaintThreadScreenState extends State<ComplaintThreadScreen> {
     holderCtrl.dispose();
   }
 
+  Future<void> _openImagePreviewDialog(String title, String imageUrl) async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => Dialog(
+        insetPadding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.pop(dialogContext),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+            ),
+            Flexible(
+              child: InteractiveViewer(
+                minScale: 0.8,
+                maxScale: 4,
+                child: Image.network(
+                  imageUrl,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, _, _) => const Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text('Gagal memuat gambar bukti.'),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _openSellerRefundProofDialog(ComplaintItem c) async {
     final amountCtrl = TextEditingController();
     final noteCtrl = TextEditingController();
+    Uint8List? proofBytes;
+    String? proofName;
+    String? proofContentType;
+    String? dialogError;
 
     final ok = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Konfirmasi Transfer Refund'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                'Setelah transfer ke rekening pembeli, masukkan nominal & catatan di bawah (lampirkan juga foto bukti transfer lewat ikon klip 📎 di chat).',
-                style: TextStyle(fontSize: 12, color: Colors.black54),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: amountCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Nominal Refund (Rp)',
-                  border: OutlineInputBorder(),
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('Upload Bukti Transfer Refund'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Setelah transfer ke rekening pembeli, masukkan nominal dan pilih foto bukti transfer agar pembeli dapat langsung melihatnya.',
+                  style: TextStyle(fontSize: 12, color: Colors.black54),
                 ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: noteCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Catatan (opsional)',
-                  hintText: 'Contoh: Sudah ditransfer via BCA',
-                  border: OutlineInputBorder(),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: amountCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Nominal Refund (Rp)',
+                    border: OutlineInputBorder(),
+                  ),
                 ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFF15803D),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: noteCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Catatan (opsional)',
+                    hintText: 'Contoh: Sudah ditransfer via BCA',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Foto Bukti Transfer Refund',
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                ),
+                const SizedBox(height: 6),
+                InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () async {
+                    final picked = await ImagePicker().pickImage(
+                      source: ImageSource.gallery,
+                      maxWidth: 1600,
+                      imageQuality: 85,
+                    );
+                    if (picked == null) return;
+                    final lower = picked.name.toLowerCase();
+                    String contentType;
+                    if (lower.endsWith('.png')) {
+                      contentType = 'image/png';
+                    } else if (lower.endsWith('.webp')) {
+                      contentType = 'image/webp';
+                    } else if (lower.endsWith('.jpg') ||
+                        lower.endsWith('.jpeg')) {
+                      contentType = 'image/jpeg';
+                    } else {
+                      setDialogState(
+                        () => dialogError =
+                            'Format foto harus JPG, PNG, atau WEBP.',
+                      );
+                      return;
+                    }
+                    final bytes = await picked.readAsBytes();
+                    if (bytes.length > 5 * 1024 * 1024) {
+                      setDialogState(
+                        () => dialogError = 'Ukuran foto maksimal 5 MB.',
+                      );
+                      return;
+                    }
+                    setDialogState(() {
+                      proofBytes = bytes;
+                      proofName = picked.name;
+                      proofContentType = contentType;
+                      dialogError = null;
+                    });
+                  },
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: proofBytes != null
+                        ? Image.memory(
+                            proofBytes!,
+                            width: double.infinity,
+                            height: 150,
+                            fit: BoxFit.cover,
+                          )
+                        : Container(
+                            width: double.infinity,
+                            height: 110,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF1F5F9),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: const Color(0xFFCBD5E1),
+                              ),
+                            ),
+                            child: const Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.upload_file_outlined,
+                                  size: 30,
+                                  color: Colors.black45,
+                                ),
+                                SizedBox(height: 6),
+                                Text(
+                                  'Pilih Foto Bukti Refund',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: Colors.black54,
+                                  ),
+                                ),
+                                Text(
+                                  'JPG, PNG, atau WEBP (maks 5 MB)',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: Colors.black45,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                  ),
+                ),
+                if (dialogError != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    dialogError!,
+                    style: const TextStyle(
+                      color: Color(0xFFB91C1C),
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ],
             ),
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Konfirmasi Refund'),
           ),
-        ],
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF15803D),
+              ),
+              onPressed: () {
+                final parsedAmount = int.tryParse(amountCtrl.text.trim()) ?? 0;
+                if (parsedAmount <= 0) {
+                  setDialogState(
+                    () => dialogError = 'Nominal refund harus lebih dari 0.',
+                  );
+                  return;
+                }
+                if (proofBytes == null) {
+                  setDialogState(
+                    () => dialogError =
+                        'Pilih foto bukti transfer refund terlebih dahulu.',
+                  );
+                  return;
+                }
+                Navigator.pop(dialogContext, true);
+              },
+              child: const Text('Kirim Bukti Refund'),
+            ),
+          ],
+        ),
       ),
     );
 
     if (ok == true && mounted) {
       final parsedAmount = int.tryParse(amountCtrl.text.trim()) ?? 0;
-      if (parsedAmount <= 0) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Nominal refund harus lebih dari 0.')),
+      setState(() => _isSending = true);
+      try {
+        final safeName = (proofName ?? 'bukti.jpg').trim();
+        final uploadFileName = safeName.toLowerCase().startsWith('bukti_refund_')
+            ? safeName
+            : 'bukti_refund_$safeName';
+        final uploaded = await _repository.uploadSellerAttachment(
+          complaintId: c.id,
+          bytes: proofBytes!,
+          fileName: uploadFileName,
+          contentType: proofContentType ?? 'image/jpeg',
         );
-      } else {
-        setState(() => _isSending = true);
-        try {
-          await _repository.submitSellerRefundProof(
-            complaintId: c.id,
-            amount: parsedAmount,
-            proofUrl: '',
-            note: noteCtrl.text.trim(),
-          );
-          if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Konfirmasi transfer pengembalian dana berhasil dicatat!'),
+        await _repository.submitSellerRefundProof(
+          complaintId: c.id,
+          amount: parsedAmount,
+          proofUrl: uploaded.signedUrl ?? '',
+          note: noteCtrl.text.trim(),
+        );
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Bukti transfer pengembalian dana berhasil diunggah & dikirim ke pembeli!',
             ),
-          );
-          await _loadDetail();
-        } catch (e) {
-          if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Gagal mencatat refund: $e')),
-          );
-        } finally {
-          if (mounted) setState(() => _isSending = false);
-        }
+          ),
+        );
+        await _loadDetail();
+      } catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal mengirim bukti refund: $e')),
+        );
+      } finally {
+        if (mounted) setState(() => _isSending = false);
       }
     }
 

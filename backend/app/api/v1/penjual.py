@@ -23,6 +23,7 @@ from app.schemas.seller_schema import (
     SellerStatisticsResponse,
 )
 from pydantic import BaseModel, Field
+from app.services.notification_service import create_notification
 from app.services.seller_bank import get_seller_bank_account, save_seller_bank_account
 from app.services.shipment_tracking import add_tracking_event, get_order_tracking
 from app.services.seller_audit import record_seller_audit
@@ -253,6 +254,7 @@ def _attach_order_items(
     for order in orders:
         order_copy = dict(order)
         order_id_str = str(order.get("id"))
+        order_copy["raw_status"] = str(order_copy.get("status") or "").upper()
         order_copy["status"] = normalize_order_status(order_copy.get("status"))
         if order_copy.get("total") is None:
             order_copy["total"] = int(float(order_copy.get("total_amount") or 0))
@@ -487,7 +489,7 @@ def update_order_status(
         "rest/v1/orders",
         access_token=current_user.access_token,
         params={
-            "select": "id,status,seller_id",
+            "select": "id,status,seller_id,buyer_id,product_name,notes",
             "id": f"eq.{order_id}",
             "seller_id": f"eq.{current_user.id}",
             "limit": "1",
@@ -507,6 +509,15 @@ def update_order_status(
                 "tidak diizinkan."
             ),
         )
+    if payload.status == "processing" and current_status == "pending":
+        raw_upper = raw_current_status.strip().upper()
+        order_notes = str(existing_orders[0].get("notes") or "")
+        has_proof = "http://" in order_notes or "https://" in order_notes
+        if raw_upper != "PAID" and not has_proof:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Pembeli belum membayar pesanan ini. Tunggu pembayaran sebelum memproses.",
+            )
 
     use_upper_status = raw_current_status.isupper() or raw_current_status in {
         "PENDING_PAYMENT",
@@ -604,6 +615,36 @@ def update_order_status(
             "tracking_number": payload.tracking_number,
         },
     )
+    buyer_id = str(existing_orders[0].get("buyer_id") or "").strip()
+    prod_name = str(existing_orders[0].get("product_name") or "pesanan Anda").strip()
+    if buyer_id:
+        status_messages = {
+            "processing": ("Pesanan Sedang Diproses", f"Penjual sedang menyiapkan {prod_name}."),
+            "shipped": (
+                "Pesanan Telah Dikirim",
+                f"{prod_name} dikirim"
+                + (f" via {payload.courier.strip()}" if payload.courier else "")
+                + (f" (resi: {payload.tracking_number.strip()})" if payload.tracking_number else "")
+                + ".",
+            ),
+            "completed": ("Pesanan Selesai", f"Pesanan {prod_name} telah diselesaikan."),
+            "cancelled": (
+                "Pesanan Dibatalkan Penjual",
+                f"Pesanan {prod_name} dibatalkan"
+                + (f": {payload.cancel_reason.strip()}" if payload.cancel_reason else "."),
+            ),
+        }
+        msg_info = status_messages.get(payload.status)
+        if msg_info:
+            create_notification(
+                user_id=buyer_id,
+                recipient_role="buyer",
+                notif_type=f"order_{payload.status}",
+                title=msg_info[0],
+                body=msg_info[1],
+                entity_type="order",
+                entity_id=order_id,
+            )
     return _attach_order_items(
         orders=updated_orders,
         access_token=current_user.access_token,
@@ -706,7 +747,7 @@ def create_seller_offer(
         "rest/v1/buyer_requests",
         access_token=current_user.access_token,
         params={
-            "select": "id,product_name,budget,location,status",
+            "select": "id,buyer_id,product_name,budget,location,status",
             "id": f"eq.{payload.request_id}",
             "limit": "1",
         },
@@ -790,6 +831,22 @@ def create_seller_offer(
             "offered_price": payload.offered_price,
         },
     )
+    buyer_id = str(buyer_request.get("buyer_id") or "").strip()
+    if buyer_id:
+        offer_prod = str(product_name or buyer_request.get("product_name") or "produk").strip()
+        seller_label = current_user.name or "Penjual"
+        create_notification(
+            user_id=buyer_id,
+            recipient_role="buyer",
+            notif_type="offer_received",
+            title=f"Penawaran Masuk: {offer_prod}",
+            body=(
+                f"{seller_label} menawarkan Rp{payload.offered_price:,} x "
+                f"{payload.offered_quantity} (berlaku {payload.valid_minutes} menit)."
+            ).replace(",", "."),
+            entity_type="offer",
+            entity_id=str(created["id"]),
+        )
     return created
 
 
@@ -1038,7 +1095,7 @@ def add_seller_order_tracking(
         "rest/v1/orders",
         access_token=current_user.access_token,
         params={
-            "select": "id,status",
+            "select": "id,status,buyer_id,product_name",
             "id": f"eq.{order_id}",
             "seller_id": f"eq.{current_user.id}",
             "limit": "1",
@@ -1055,4 +1112,15 @@ def add_seller_order_tracking(
         is_safe=payload.is_safe,
         updated_by=current_user.name or "Penjual",
     )
+    buyer_id = str(rows[0].get("buyer_id") or "").strip()
+    if buyer_id:
+        create_notification(
+            user_id=buyer_id,
+            recipient_role="buyer",
+            notif_type="order_tracking",
+            title=f"Update Pengiriman: {payload.status_title}",
+            body=(payload.note or f"Lokasi: {payload.location}").strip(),
+            entity_type="order",
+            entity_id=order_id,
+        )
     return {"ok": True, "event": event, "events": get_order_tracking(order_id)}

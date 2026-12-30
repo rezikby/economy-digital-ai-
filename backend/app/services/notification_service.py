@@ -7,6 +7,7 @@ from app.db.supabase import (
     supabase_service_count,
     supabase_service_request,
 )
+from app.services.fcm_service import send_push_to_user
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +43,16 @@ def create_notification(
                 "entity_id": str(entity_id),
                 "metadata": metadata or {},
                 "is_read": False,
+            },
+        )
+        send_push_to_user(
+            user_id=user_id,
+            title=title,
+            body=body,
+            data={
+                "type": notif_type,
+                "entity_type": entity_type,
+                "entity_id": str(entity_id),
             },
         )
     except (SupabaseAPIError, RuntimeError) as exc:

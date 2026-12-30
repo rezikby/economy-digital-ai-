@@ -13,6 +13,7 @@ from app.db.supabase import (
     supabase_service_request,
 )
 from app.models.user import User
+from app.services.notification_service import create_notification
 from app.services.seller_bank import get_seller_bank_account
 from app.services.shipment_tracking import (
     add_tracking_event,
@@ -635,6 +636,20 @@ def accept_buyer_offer(
     except SupabaseAPIError:
         pass
 
+    seller_id_notif = str(offer.get("seller_id") or created_order.get("seller_id") or "").strip()
+    if seller_id_notif:
+        prod_notif = str(created_order.get("product_name") or buyer_request.get("product_name") or "produk").strip()
+        buyer_label = current_user.name or "Pembeli"
+        create_notification(
+            user_id=seller_id_notif,
+            recipient_role="seller",
+            notif_type="offer_accepted",
+            title=f"Penawaran Diterima: {prod_notif}",
+            body=f"{buyer_label} menerima penawaran Anda. Pesanan baru menunggu pembayaran.",
+            entity_type="offer",
+            entity_id=str(offer_id),
+        )
+
     return {
         "status": "ACCEPTED",
         "offer_id": offer_id,
@@ -662,6 +677,18 @@ def reject_buyer_offer(
         params={"id": f"eq.{offer_id}"},
         payload={"status": "REJECTED"},
     )
+    seller_id_notif = str(offer.get("seller_id") or "").strip()
+    if seller_id_notif:
+        buyer_label = current_user.name or "Pembeli"
+        create_notification(
+            user_id=seller_id_notif,
+            recipient_role="seller",
+            notif_type="offer_rejected",
+            title="Penawaran Ditolak",
+            body=f"{buyer_label} menolak penawaran Anda.",
+            entity_type="offer",
+            entity_id=str(offer_id),
+        )
     return {"status": "REJECTED", "offer_id": offer_id}
 
 
@@ -842,10 +869,23 @@ def create_direct_buyer_order(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Supabase tidak mengembalikan pesanan yang dibuat.",
         )
-    return _attach_buyer_order_items(
+    order_out = _attach_buyer_order_items(
         orders=created,
         access_token=current_user.access_token,
     )[0]
+    if seller_id:
+        prod_notif = str(order_out.get("product_name") or "produk").strip()
+        buyer_label = current_user.name or "Pembeli"
+        create_notification(
+            user_id=str(seller_id),
+            recipient_role="seller",
+            notif_type="order_created",
+            title=f"Pesanan Baru: {prod_notif}",
+            body=f"{buyer_label} memesan {prod_notif} (total Rp{int(total_price):,}).".replace(",", "."),
+            entity_type="order",
+            entity_id=str(order_out.get("id") or ""),
+        )
+    return order_out
 
 
 @router.get("/orders")
@@ -1055,6 +1095,20 @@ def pay_buyer_order(
     except SupabaseAPIError:
         pass
 
+    seller_id_notif = str(updated_order.get("seller_id") or "").strip()
+    if seller_id_notif:
+        prod_notif = str(updated_order.get("product_name") or "pesanan").strip()
+        buyer_label = current_user.name or "Pembeli"
+        create_notification(
+            user_id=seller_id_notif,
+            recipient_role="seller",
+            notif_type="order_paid",
+            title=f"Pembayaran Masuk: {prod_notif}",
+            body=f"{buyer_label} mengonfirmasi pembayaran. Silakan cek bukti & proses pesanan.",
+            entity_type="order",
+            entity_id=str(updated_order.get("id") or order_id),
+        )
+
     return updated_order
 
 
@@ -1078,6 +1132,19 @@ def confirm_buyer_order(
         is_safe=True,
         updated_by=current_user.name or "Pembeli",
     )
+    seller_id_notif = str(updated.get("seller_id") or "").strip()
+    if seller_id_notif:
+        prod_notif = str(updated.get("product_name") or "pesanan").strip()
+        buyer_label = current_user.name or "Pembeli"
+        create_notification(
+            user_id=seller_id_notif,
+            recipient_role="seller",
+            notif_type="order_completed",
+            title=f"Pesanan Diterima: {prod_notif}",
+            body=f"{buyer_label} mengonfirmasi pesanan telah diterima.",
+            entity_type="order",
+            entity_id=str(updated.get("id") or order_id),
+        )
     return updated
 
 
@@ -1137,7 +1204,7 @@ def cancel_buyer_order(
     extra: dict[str, Any] = {}
     if payload.reason.strip():
         extra["cancel_reason"] = payload.reason.strip()
-    return _update_buyer_order_status(
+    updated = _update_buyer_order_status(
         order_id=order_id,
         current_user=current_user,
         allowed_from={"pending"},
@@ -1145,4 +1212,19 @@ def cancel_buyer_order(
         target_upper="CANCELLED",
         extra_fields=extra,
     )
+    seller_id_notif = str(updated.get("seller_id") or "").strip()
+    if seller_id_notif:
+        prod_notif = str(updated.get("product_name") or "pesanan").strip()
+        buyer_label = current_user.name or "Pembeli"
+        reason_text = f" Alasan: {payload.reason.strip()}" if payload.reason.strip() else ""
+        create_notification(
+            user_id=seller_id_notif,
+            recipient_role="seller",
+            notif_type="order_cancelled",
+            title=f"Pesanan Dibatalkan: {prod_notif}",
+            body=f"{buyer_label} membatalkan pesanan.{reason_text}",
+            entity_type="order",
+            entity_id=str(updated.get("id") or order_id),
+        )
+    return updated
 

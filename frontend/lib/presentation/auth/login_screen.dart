@@ -33,6 +33,113 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
+  Future<void> _openForgotPasswordDialog() async {
+    final resetEmailCtrl =
+        TextEditingController(text: _emailController.text.trim());
+    String? dialogError;
+    bool sending = false;
+
+    final sentEmail = await showDialog<String>(
+      context: context,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (dialogCtx, setDialogState) => AlertDialog(
+          title: const Text('Lupa Kata Sandi'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Masukkan email akun Anda. Kami akan mengirimkan tautan untuk mengatur ulang kata sandi.',
+                style: TextStyle(fontSize: 13, color: _muted),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: resetEmailCtrl,
+                keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(
+                  labelText: 'Email',
+                  hintText: 'nama@email.com',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              if (dialogError != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  dialogError!,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: Color(0xFFB91C1C),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: sending ? null : () => Navigator.pop(dialogCtx),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: _primary),
+              onPressed: sending
+                  ? null
+                  : () async {
+                      final email = resetEmailCtrl.text.trim();
+                      if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                          .hasMatch(email)) {
+                        setDialogState(
+                          () => dialogError = 'Masukkan alamat email yang valid.',
+                        );
+                        return;
+                      }
+                      setDialogState(() {
+                        sending = true;
+                        dialogError = null;
+                      });
+                      try {
+                        await Supabase.instance.client.auth
+                            .resetPasswordForEmail(
+                          email,
+                          redirectTo:
+                              'https://nusaniaga-api.vercel.app/reset-password',
+                        );
+                        if (dialogCtx.mounted) {
+                          Navigator.pop(dialogCtx, email);
+                        }
+                      } on AuthException catch (e) {
+                        setDialogState(() {
+                          sending = false;
+                          dialogError = e.message;
+                        });
+                      } catch (_) {
+                        setDialogState(() {
+                          sending = false;
+                          dialogError =
+                              'Gagal mengirim link reset. Periksa koneksi Anda.';
+                        });
+                      }
+                    },
+              child: Text(sending ? 'Mengirim...' : 'Kirim Link'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    resetEmailCtrl.dispose();
+    if (sentEmail != null && mounted) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              'Link reset kata sandi dikirim ke $sentEmail. Cek kotak masuk atau folder Spam.',
+            ),
+          ),
+        );
+    }
+  }
+
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -213,7 +320,30 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                             ),
                           ),
-                          const SizedBox(height: 22),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton(
+                              style: TextButton.styleFrom(
+                                foregroundColor: _primary,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                  vertical: 2,
+                                ),
+                                minimumSize: const Size(0, 30),
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                              onPressed:
+                                  _loading ? null : _openForgotPasswordDialog,
+                              child: const Text(
+                                'Lupa kata sandi?',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
                           SizedBox(
                             height: 48,
                             child: FilledButton(

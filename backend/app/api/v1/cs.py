@@ -13,7 +13,10 @@ from app.services.cs_service import (
     list_cs_tickets,
     update_cs_status,
 )
-from app.services.notification_service import create_notification
+from app.services.notification_service import (
+    create_notification,
+    create_notifications_for_superadmins,
+)
 
 
 router = APIRouter(tags=["customer-service"])
@@ -226,7 +229,7 @@ def create_my_cs_ticket(
         if looked["store_name"]:
             extra["store_name"] = looked["store_name"]
 
-    return create_cs_ticket(
+    ticket = create_cs_ticket(
         user_id=str(current_user.id),
         user_name=current_user.name or current_user.email,
         user_email=current_user.email,
@@ -241,6 +244,14 @@ def create_my_cs_ticket(
         seller_phone=extra["seller_phone"],
         store_name=extra["store_name"],
     )
+    create_notifications_for_superadmins(
+        notif_type="cs_ticket_created",
+        title=f"Tiket CS Baru: {payload.subject[:60]}",
+        body=f"{current_user.name or current_user.email}: {payload.message.strip()[:120]}",
+        entity_type="cs_ticket",
+        entity_id=str(ticket.get("id") or ""),
+    )
+    return ticket
 
 
 @router.get("/cs/tickets/{ticket_id}")
@@ -269,6 +280,13 @@ def reply_my_cs_ticket(
         sender_name=current_user.name or current_user.email,
         sender_role=current_user.role.value,
         body=payload.body,
+    )
+    create_notifications_for_superadmins(
+        notif_type="cs_ticket_reply",
+        title=f"Balasan Tiket CS: {ticket.get('subject') or ticket_id}",
+        body=f"{current_user.name or current_user.email}: {payload.body.strip()[:120]}",
+        entity_type="cs_ticket",
+        entity_id=ticket_id,
     )
     return updated
 
@@ -310,6 +328,17 @@ def admin_reply_cs_ticket(
     )
     if not updated:
         raise HTTPException(status_code=404, detail="Pengajuan CS tidak ditemukan.")
+    owner_id = str(updated.get("user_id") or "").strip()
+    if owner_id:
+        create_notification(
+            user_id=owner_id,
+            recipient_role=str(updated.get("user_role") or "buyer"),
+            notif_type="cs_admin_reply",
+            title=f"Balasan CS: {updated.get('subject') or 'Tiket Anda'}",
+            body=payload.body.strip()[:160],
+            entity_type="cs_ticket",
+            entity_id=ticket_id,
+        )
     return updated
 
 
@@ -368,4 +397,15 @@ def admin_update_cs_ticket_status(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if not updated:
         raise HTTPException(status_code=404, detail="Pengajuan CS tidak ditemukan.")
+    owner_id = str(updated.get("user_id") or "").strip()
+    if owner_id:
+        create_notification(
+            user_id=owner_id,
+            recipient_role=str(updated.get("user_role") or "buyer"),
+            notif_type="cs_status_updated",
+            title="Status Tiket CS Diperbarui",
+            body=f"Tiket '{updated.get('subject') or ticket_id}' kini berstatus {payload.status}.",
+            entity_type="cs_ticket",
+            entity_id=ticket_id,
+        )
     return updated

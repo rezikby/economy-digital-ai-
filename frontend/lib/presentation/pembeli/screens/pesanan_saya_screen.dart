@@ -444,7 +444,7 @@ class _PesananSayaScreenState extends State<PesananSayaScreen> {
   Widget build(BuildContext context) {
     const filters = [
       ('all', 'Semua'),
-      ('pending', 'Belum Bayar'),
+      ('pending', 'Menunggu'),
       ('processing', 'Diproses'),
       ('shipped', 'Dikirim'),
       ('completed', 'Selesai'),
@@ -705,7 +705,7 @@ class _PesananSayaScreenState extends State<PesananSayaScreen> {
         } else {
           badgeColor = const Color(0xFFB45309);
           badgeBg = const Color(0xFFFEF3C7);
-          badgeText = 'Belum Bayar';
+          badgeText = 'Menunggu Bayar';
         }
       case 'processing':
         badgeColor = const Color(0xFF1D4ED8);
@@ -1066,7 +1066,7 @@ class _PesananSayaScreenState extends State<PesananSayaScreen> {
                         SizedBox(width: 7),
                         Expanded(
                           child: Text(
-                            'Bukti transfer terkirim. Menunggu penjual memproses pesanan.',
+                            'Bukti transfer terkirim. Menunggu penjual mengonfirmasi & memproses pesanan.',
                             style: TextStyle(
                               fontSize: 12,
                               color: Color(0xFF0369A1),

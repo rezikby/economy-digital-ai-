@@ -28,6 +28,7 @@ from app.services.ai_policy import (
     get_ai_policy_for_user,
 )
 from app.core.storage import get_data_file
+from app.services.notification_service import create_notification
 from app.services.seller_bank import get_seller_bank_account
 
 
@@ -1467,6 +1468,16 @@ def _execute_staged_action(record: dict[str, Any]) -> tuple[dict[str, Any], str]
             else {}
         )
         order_id = str(order_row.get("id", ""))
+        if seller_id:
+            create_notification(
+                user_id=str(seller_id),
+                recipient_role="seller",
+                notif_type="order_created",
+                title=f"Pesanan Baru: {product_name}",
+                body=f"Pesanan baru {jumlah} {unit} total {_format_rupiah(total_price)} menunggu pembayaran.",
+                entity_type="order",
+                entity_id=order_id,
+            )
         _record_ai_audit(
             user_id=user_id,
             role=role,
@@ -1526,6 +1537,27 @@ def _execute_staged_action(record: dict[str, Any]) -> tuple[dict[str, Any], str]
         )
         row = created[0] if isinstance(created, list) and created else {}
         offer_id = str(row.get("id", ""))
+        try:
+            req_rows = supabase_service_request(
+                "GET",
+                "rest/v1/buyer_requests",
+                params={"select": "buyer_id,product_name", "id": f"eq.{request_id}", "limit": "1"},
+            )
+            if isinstance(req_rows, list) and req_rows:
+                b_id = str(req_rows[0].get("buyer_id") or "").strip()
+                p_name = str(req_rows[0].get("product_name") or "produk").strip()
+                if b_id:
+                    create_notification(
+                        user_id=b_id,
+                        recipient_role="buyer",
+                        notif_type="offer_received",
+                        title=f"Penawaran Masuk: {p_name}",
+                        body=f"Penjual menawarkan {_format_rupiah(harga_satuan)} x {jumlah} (berlaku {offer_timeout_seconds // 60} menit).",
+                        entity_type="offer",
+                        entity_id=offer_id,
+                    )
+        except (SupabaseAPIError, RuntimeError):
+            pass
         _record_ai_audit(
             user_id=user_id,
             role=role,
@@ -1600,6 +1632,16 @@ def _execute_staged_action(record: dict[str, Any]) -> tuple[dict[str, Any], str]
             else {}
         )
         offer_id = str(offer_row.get("id") or "")
+        if buyer_id:
+            create_notification(
+                user_id=buyer_id,
+                recipient_role="buyer",
+                notif_type="offer_received",
+                title=f"Penawaran Masuk: {product_name}",
+                body=f"Penjual menawarkan {_format_rupiah(harga_satuan)} x {jumlah} (berlaku 5 menit).",
+                entity_type="offer",
+                entity_id=offer_id,
+            )
         _record_ai_audit(
             user_id=user_id,
             role=role,
@@ -1818,6 +1860,43 @@ def run_ai_chat(
 
     tools_used: list[str] = []
     pending_actions: list[dict[str, Any]] = []
+    chat_targets: list[dict[str, Any]] = []
+    seen_chat_keys: set[tuple[str, str]] = set()
+
+    def _add_chat_target(
+        *,
+        label: str,
+        role_target: str,
+        seller_id: str = "",
+        buyer_id: str = "",
+        product_id: str = "",
+        product_name: str = "",
+        product_price: int = 0,
+        store_name: str = "",
+        buyer_name: str = "",
+    ) -> None:
+        if len(chat_targets) >= 5:
+            return
+        peer = seller_id if role_target == "penjual" else buyer_id
+        if not peer or peer == user_id:
+            return
+        key = (peer, product_id or product_name)
+        if key in seen_chat_keys:
+            return
+        seen_chat_keys.add(key)
+        chat_targets.append(
+            {
+                "label": label,
+                "role_target": role_target,
+                "seller_id": seller_id,
+                "buyer_id": buyer_id,
+                "product_id": product_id,
+                "product_name": product_name,
+                "product_price": int(product_price or 0),
+                "store_name": store_name,
+                "buyer_name": buyer_name,
+            }
+        )
 
     # ------------------------------------------------------------------
     # Tools khusus PEMBELI (user_id dikunci dari token login)
@@ -1911,10 +1990,22 @@ def run_ai_chat(
                     "category": p_cat,
                     "location": p_loc,
                     "quality": p.get("quality"),
+                    "seller_id": sid or None,
                     "seller_name": seller_name or None,
                     "business_name": business_name or None,
                 }
             )
+            if sid and sid != user_id:
+                toko = business_name or seller_name or "Penjual"
+                _add_chat_target(
+                    label=f"Chat {toko} • {name}" if name else f"Chat {toko}",
+                    role_target="penjual",
+                    seller_id=sid,
+                    product_id=str(p.get("id")),
+                    product_name=name,
+                    product_price=price,
+                    store_name=toko,
+                )
         return {"total": len(matched), "products": matched[:15]}
 
     def lihat_pesanan_saya(status: str = "") -> dict[str, Any]:
@@ -2253,6 +2344,38 @@ def run_ai_chat(
                     "pernah_transaksi": pid in buyers_from_orders,
                 }
             )
+        for req in matched_reqs[:3]:
+            bid = str(req.get("buyer_id") or "").strip()
+            bname = str(req.get("buyer_name") or "Pembeli").strip()
+            pname = str(req.get("product_name") or "").strip()
+            if bid:
+                _add_chat_target(
+                    label=f"Chat {bname}" + (f" • {pname}" if pname else ""),
+                    role_target="pembeli",
+                    buyer_id=bid,
+                    buyer_name=bname,
+                    product_name=pname,
+                )
+        for b in past_buyers[:3]:
+            bid = str(b.get("buyer_id") or "").strip()
+            bname = str(b.get("nama_pembeli") or "Pembeli").strip()
+            if bid:
+                _add_chat_target(
+                    label=f"Chat {bname}",
+                    role_target="pembeli",
+                    buyer_id=bid,
+                    buyer_name=bname,
+                )
+        for ab in active_buyers[:3]:
+            bid = str(ab.get("buyer_id") or "").strip()
+            bname = str(ab.get("nama") or "Pembeli").strip()
+            if bid:
+                _add_chat_target(
+                    label=f"Chat {bname}",
+                    role_target="pembeli",
+                    buyer_id=bid,
+                    buyer_name=bname,
+                )
 
         return {
             "permintaan_terbuka": matched_reqs[:10],
@@ -2843,7 +2966,8 @@ def run_ai_chat(
         role_label = "Pembeli"
         role_hint = (
             "Kamu adalah AI Assistant untuk Pembeli. Kamu bisa mencarikan produk lokal, "
-            "menyiapkan permintaan produk baru, mengecek pesanan, DAN menyiapkan pesanan (checkout). "
+            "menyiapkan permintaan produk terbuka (termasuk pengajuan anggaran/harga tawar), "
+            "mengecek pesanan, DAN menyiapkan pesanan (checkout). "
             "Sebelum memanggil buat_pesanan_langsung, pastikan kamu sudah tahu produk, jumlah, "
             "alamat pengiriman, dan nomor HP pembeli (tanyakan dulu jika ada yang belum disebutkan)."
         )
@@ -2866,6 +2990,22 @@ def run_ai_chat(
             f"{policy_rules}\n"
         )
     system_instruction += (
+        "\nFitur yang SUDAH TERSEDIA di aplikasi Nusaniaga (jangan pernah bilang belum tersedia): "
+        "(1) Tawar Harga Langsung di halaman Detail Produk: tekan tombol 'Tawar', isi jumlah & harga tawar, "
+        "lalu tekan 'Kirim Tawaran Harga'; penjual melihat di menu 'Penawaran Aktif' dan balasan muncul di "
+        "'Penawaran Masuk' pembeli dengan batas waktu 5 menit. "
+        "(2) Permintaan Terbuka & Penawaran: pembeli bisa membuat permintaan produk beserta anggaran lewat "
+        "menu 'Buat Permintaan' atau lewat AI (tool buat_permintaan_produk), lalu penjual mengajukan penawaran "
+        "(timer 5 menit, dicek terhadap harga minimum penjual). "
+        "(3) Chat Langsung per Produk: tekan ikon Chat di halaman Detail Produk atau ikon pesan di Beranda "
+        "untuk mengobrol dan bernegosiasi langsung dengan penjual/pembeli. "
+        "PENTING: Jika Pembeli meminta ingin chat/menghubungi penjual produk atau toko tertentu "
+        "(misal 'mau chat penjual cabe' atau 'hubungi toko X'), WAJIB langsung panggil tool `cari_produk` "
+        "dengan kata kunci produk/toko tersebut — aplikasi akan OTOMATIS menampilkan tombol **Chat Penjual** "
+        "di bawah jawabanmu! JANGAN hanya memberi tutorial cara klik menu. "
+        "Demikian juga jika Penjual meminta menghubungi pembeli, WAJIB panggil `cari_calon_pembeli` "
+        "agar tombol **Chat Pembeli** langsung muncul di bawah jawabanmu. "
+        "(4) Checkout, unggah bukti bayar, pelacakan kurir/resi, serta Pusat Komplain (SLA 24/48 jam) & CS.\n"
         "Selalu gunakan tools yang tersedia untuk mengambil data nyata dari database sebelum menjawab "
         "pertanyaan tentang produk, stok, pesanan, atau statistik. "
         "Untuk pengelolaan akun, gunakan hanya tools yang tersedia. Jangan pernah menyatakan perubahan "
@@ -2957,4 +3097,5 @@ def run_ai_chat(
         "role": role.value,
         "tools_used": list(dict.fromkeys(tools_used)),
         "pending_actions": pending_actions,
+        "chat_targets": chat_targets[:5],
     }

@@ -172,7 +172,10 @@ class _PesananMasukScreenState extends State<PesananMasukScreen> {
                       ),
                     ),
                   ),
-                  _OrderStatusBadge(status: order.status),
+                  _OrderStatusBadge(
+                    status: order.status,
+                    isPaid: order.isPaid,
+                  ),
                 ],
               ),
               const SizedBox(height: 12),
@@ -400,13 +403,19 @@ class _PesananMasukScreenState extends State<PesananMasukScreen> {
           Expanded(
             child: FilledButton(
               style: FilledButton.styleFrom(
-                backgroundColor: penjualPrimaryColor,
+                backgroundColor: order.isPaid
+                    ? const Color(0xFF15803D)
+                    : penjualPrimaryColor,
               ),
-              onPressed: () {
-                Navigator.pop(sheetContext);
-                _updateOrderStatus(order, 'processing');
-              },
-              child: const Text('Proses Pesanan'),
+              onPressed: order.isPaid
+                  ? () {
+                      Navigator.pop(sheetContext);
+                      _updateOrderStatus(order, 'processing');
+                    }
+                  : null,
+              child: Text(
+                order.isPaid ? 'Konfirmasi & Proses' : 'Menunggu Bayar',
+              ),
             ),
           ),
         ],
@@ -488,7 +497,10 @@ class _PesananMasukScreenState extends State<PesananMasukScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final pendingCount = _orders.where((o) => o.status == 'pending').length;
+    final pendingPaidCount =
+        _orders.where((o) => o.status == 'pending' && o.isPaid).length;
+    final pendingUnpaidCount =
+        _orders.where((o) => o.status == 'pending' && !o.isPaid).length;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF4F7FC),
@@ -577,13 +589,13 @@ class _PesananMasukScreenState extends State<PesananMasukScreen> {
               ),
             ),
           ),
-          Expanded(child: _buildBody(pendingCount)),
+          Expanded(child: _buildBody(pendingPaidCount, pendingUnpaidCount)),
         ],
       ),
     );
   }
 
-  Widget _buildBody(int pendingCount) {
+  Widget _buildBody(int pendingPaidCount, int pendingUnpaidCount) {
     if (_isLoading) {
       return const PenjualLoadingState(message: 'Memuat pesanan masuk...');
     }
@@ -607,10 +619,16 @@ class _PesananMasukScreenState extends State<PesananMasukScreen> {
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          if (pendingCount > 0) ...[
+          if (pendingPaidCount > 0) ...[
             PenjualAlertBanner(
               message:
-                  'Ada $pendingCount pesanan baru yang menunggu konfirmasi Anda.',
+                  'Ada $pendingPaidCount pesanan sudah dibayar yang menunggu konfirmasi Anda.',
+            ),
+            const SizedBox(height: 12),
+          ] else if (pendingUnpaidCount > 0) ...[
+            PenjualAlertBanner(
+              message:
+                  'Ada $pendingUnpaidCount pesanan menunggu pembayaran dari pembeli.',
             ),
             const SizedBox(height: 12),
           ],
@@ -643,7 +661,10 @@ class _PesananMasukScreenState extends State<PesananMasukScreen> {
                               ),
                             ),
                           ),
-                          _OrderStatusBadge(status: order.status),
+                          _OrderStatusBadge(
+                    status: order.status,
+                    isPaid: order.isPaid,
+                  ),
                         ],
                       ),
                       const SizedBox(height: 6),
@@ -851,17 +872,24 @@ class _PesananMasukScreenState extends State<PesananMasukScreen> {
                             ),
                           ),
                           if (order.status == 'pending')
-                            FilledButton(
-                              style: FilledButton.styleFrom(
-                                backgroundColor: penjualPrimaryColor,
-                                visualDensity: VisualDensity.compact,
-                              ),
-                              onPressed: _isMutating
-                                  ? null
-                                  : () =>
-                                        _updateOrderStatus(order, 'processing'),
-                              child: const Text('Proses'),
-                            )
+                            order.isPaid
+                                ? FilledButton(
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: const Color(0xFF15803D),
+                                      visualDensity: VisualDensity.compact,
+                                    ),
+                                    onPressed: _isMutating
+                                        ? null
+                                        : () => _updateOrderStatus(
+                                              order,
+                                              'processing',
+                                            ),
+                                    child: const Text('Konfirmasi & Proses'),
+                                  )
+                                : const OutlinedButton(
+                                    onPressed: null,
+                                    child: Text('Menunggu Bayar'),
+                                  )
                           else if (order.status == 'processing')
                             FilledButton(
                               style: FilledButton.styleFrom(
@@ -946,9 +974,9 @@ class _PesananMasukScreenState extends State<PesananMasukScreen> {
   }
 }
 
-String _statusLabel(String status) {
+String _statusLabel(String status, {bool isPaid = false}) {
   return switch (status) {
-    'pending' => 'Menunggu',
+    'pending' => isPaid ? 'Sudah Dibayar' : 'Menunggu Bayar',
     'processing' => 'Diproses',
     'shipped' => 'Dikirim',
     'completed' => 'Selesai',
@@ -958,14 +986,17 @@ String _statusLabel(String status) {
 }
 
 class _OrderStatusBadge extends StatelessWidget {
-  const _OrderStatusBadge({required this.status});
+  const _OrderStatusBadge({required this.status, this.isPaid = false});
 
   final String status;
+  final bool isPaid;
 
   @override
   Widget build(BuildContext context) {
     final (Color bg, Color fg) = switch (status) {
-      'pending' => (const Color(0xFFFEF3C7), const Color(0xFFB45309)),
+      'pending' => isPaid
+          ? (const Color(0xFFDCFCE7), const Color(0xFF15803D))
+          : (const Color(0xFFFEF3C7), const Color(0xFFB45309)),
       'processing' => (const Color(0xFFE8EDFD), penjualPrimaryColor),
       'shipped' => (const Color(0xFFE0F2FE), const Color(0xFF0369A1)),
       'completed' => (const Color(0xFFDCFCE7), const Color(0xFF15803D)),
@@ -989,7 +1020,7 @@ class _OrderStatusBadge extends StatelessWidget {
           ),
           const SizedBox(width: 5),
           Text(
-            _statusLabel(status),
+            _statusLabel(status, isPaid: isPaid),
             style: TextStyle(
               color: fg,
               fontSize: 11.5,

@@ -25,6 +25,7 @@ from app.schemas.admin_schema import (
     AdminUserUpdate,
     AdminUsersBulkDelete,
 )
+from app.services.notification_service import create_notification
 from app.services.ai_policy import (
     create_ai_policy,
     delete_ai_policy,
@@ -1206,6 +1207,22 @@ def review_seller_application(
         raise HTTPException(
             status_code=502,
             detail="Respons review pengajuan seller dari Supabase tidak valid.",
+        )
+    applicant_id = str(result.get("user_id") or "").strip()
+    if applicant_id:
+        approved = payload.decision == "approve"
+        create_notification(
+            user_id=applicant_id,
+            recipient_role="seller" if approved else "buyer",
+            notif_type="seller_application_approved" if approved else "seller_application_rejected",
+            title="Pengajuan Toko Disetujui" if approved else "Pengajuan Toko Ditolak",
+            body=(
+                "Selamat! Akun Anda kini aktif sebagai Penjual Nusaniaga."
+                if approved
+                else "Pengajuan toko Anda belum disetujui. Silakan periksa data lalu ajukan kembali."
+            ),
+            entity_type="seller_application",
+            entity_id=str(application_id),
         )
     return result
 

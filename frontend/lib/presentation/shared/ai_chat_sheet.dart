@@ -7,6 +7,8 @@ import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'direct_chat_screen.dart';
+
 class AiAssistantChatPanel extends StatefulWidget {
   const AiAssistantChatPanel({
     super.key,
@@ -62,6 +64,7 @@ class _PendingAiAction {
   final List<MapEntry<String, String>> details;
   _ApprovalState state = _ApprovalState.pending;
   String? statusNote;
+  Map<String, dynamic> resultData = const {};
 
   factory _PendingAiAction.fromJson(Map<String, dynamic> json) {
     final rawDetails = json['details'];
@@ -87,12 +90,53 @@ class _PendingAiAction {
   }
 }
 
+class _AiChatTarget {
+  const _AiChatTarget({
+    required this.label,
+    required this.roleTarget,
+    this.sellerId = '',
+    this.buyerId = '',
+    this.productId = '',
+    this.productName = '',
+    this.productPrice = 0,
+    this.storeName = '',
+    this.buyerName = '',
+  });
+
+  final String label;
+  final String roleTarget;
+  final String sellerId;
+  final String buyerId;
+  final String productId;
+  final String productName;
+  final int productPrice;
+  final String storeName;
+  final String buyerName;
+
+  factory _AiChatTarget.fromJson(Map<String, dynamic> json) {
+    return _AiChatTarget(
+      label: (json['label'] ?? 'Chat').toString().trim(),
+      roleTarget: (json['role_target'] ?? 'penjual').toString().trim(),
+      sellerId: (json['seller_id'] ?? '').toString().trim(),
+      buyerId: (json['buyer_id'] ?? '').toString().trim(),
+      productId: (json['product_id'] ?? '').toString().trim(),
+      productName: (json['product_name'] ?? '').toString().trim(),
+      productPrice: json['product_price'] is num
+          ? (json['product_price'] as num).toInt()
+          : int.tryParse('${json['product_price'] ?? 0}') ?? 0,
+      storeName: (json['store_name'] ?? '').toString().trim(),
+      buyerName: (json['buyer_name'] ?? '').toString().trim(),
+    );
+  }
+}
+
 class _ChatEntry {
   const _ChatEntry({
     required this.isUser,
     required this.text,
     this.toolsUsed = const [],
     this.pendingActions = const [],
+    this.chatTargets = const [],
     this.isError = false,
     this.isSuccess = false,
   });
@@ -101,6 +145,7 @@ class _ChatEntry {
   final String text;
   final List<String> toolsUsed;
   final List<_PendingAiAction> pendingActions;
+  final List<_AiChatTarget> chatTargets;
   final bool isError;
   final bool isSuccess;
 }
@@ -508,6 +553,16 @@ class _AiAssistantChatPanelState extends State<AiAssistantChatPanel> {
                   .where((a) => a.id.isNotEmpty)
                   .toList(growable: false)
             : const <_PendingAiAction>[];
+        final rawChatTargets = decoded['chat_targets'];
+        final chatTargets = rawChatTargets is List<dynamic>
+            ? rawChatTargets
+                .whereType<Map<String, dynamic>>()
+                .map(_AiChatTarget.fromJson)
+                .where(
+                  (t) => t.sellerId.isNotEmpty || t.buyerId.isNotEmpty,
+                )
+                .toList(growable: false)
+            : const <_AiChatTarget>[];
         setState(() {
           _messages.add(
             _ChatEntry(
@@ -515,6 +570,7 @@ class _AiAssistantChatPanelState extends State<AiAssistantChatPanel> {
               text: reply.isEmpty ? 'Tidak ada respons dari AI.' : reply,
               toolsUsed: tools,
               pendingActions: pending,
+              chatTargets: chatTargets,
             ),
           );
         });
@@ -601,6 +657,10 @@ class _AiAssistantChatPanelState extends State<AiAssistantChatPanel> {
               ? _ApprovalState.approved
               : _ApprovalState.rejected;
           action.statusNote = msg;
+          final rawResult = decoded['result'];
+          if (approved && rawResult is Map<String, dynamic>) {
+            action.resultData = rawResult;
+          }
           _messages.add(
             _ChatEntry(
               isUser: false,
@@ -1000,6 +1060,45 @@ class _AiAssistantChatPanelState extends State<AiAssistantChatPanel> {
                 ),
               ],
             ),
+          ] else if (isApproved &&
+              (action.toolName == 'kirim_penawaran_ke_pembeli' ||
+                  action.toolName == 'kirim_penawaran_langsung_ke_pembeli' ||
+                  action.toolName == 'buat_pesanan_langsung')) ...[
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: const Color(0xFF15803D),
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  minimumSize: const Size(0, 34),
+                ),
+                onPressed: () {
+                  final res = action.resultData;
+                  final offerId = (res['offer_id'] ?? '').toString().trim();
+                  final orderId = (res['order_id'] ?? '').toString().trim();
+                  final prodName =
+                      (res['product_name'] ?? '').toString().trim();
+                  DirectChatHelper.openDirectChat(
+                    context,
+                    offerId: offerId.isEmpty ? null : offerId,
+                    orderId: orderId.isEmpty ? null : orderId,
+                    productName: prodName.isEmpty ? null : prodName,
+                  );
+                },
+                icon: const Icon(Icons.chat_bubble_outline_rounded, size: 15),
+                label: Text(
+                  action.toolName == 'buat_pesanan_langsung'
+                      ? 'Chat Penjual'
+                      : 'Chat Pembeli',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
           ] else if (isFailed && action.statusNote != null) ...[
             const SizedBox(height: 6),
             Text(
@@ -1244,6 +1343,69 @@ class _AiAssistantChatPanelState extends State<AiAssistantChatPanel> {
                                         blockSpacing: 8,
                                       ),
                                 ),
+                              if (entry.chatTargets.isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 6,
+                                  children: entry.chatTargets
+                                      .map(
+                                        (t) => OutlinedButton.icon(
+                                          style: OutlinedButton.styleFrom(
+                                            foregroundColor:
+                                                const Color(0xFF2563EB),
+                                            backgroundColor:
+                                                const Color(0xFFEFF6FF),
+                                            side: const BorderSide(
+                                              color: Color(0xFFBFDBFE),
+                                            ),
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 10,
+                                              vertical: 6,
+                                            ),
+                                            minimumSize: const Size(0, 32),
+                                            tapTargetSize: MaterialTapTargetSize
+                                                .shrinkWrap,
+                                          ),
+                                          onPressed: () =>
+                                              DirectChatHelper.openDirectChat(
+                                            context,
+                                            sellerId: t.sellerId.isEmpty
+                                                ? null
+                                                : t.sellerId,
+                                            buyerId: t.buyerId.isEmpty
+                                                ? null
+                                                : t.buyerId,
+                                            productId: t.productId.isEmpty
+                                                ? null
+                                                : t.productId,
+                                            productName: t.productName.isEmpty
+                                                ? null
+                                                : t.productName,
+                                            productPrice: t.productPrice,
+                                            storeName: t.storeName.isEmpty
+                                                ? null
+                                                : t.storeName,
+                                            buyerName: t.buyerName.isEmpty
+                                                ? null
+                                                : t.buyerName,
+                                          ),
+                                          icon: const Icon(
+                                            Icons.chat_bubble_outline_rounded,
+                                            size: 14,
+                                          ),
+                                          label: Text(
+                                            t.label,
+                                            style: const TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ),
+                                      )
+                                      .toList(),
+                                ),
+                              ],
                               if (entry.pendingActions.isNotEmpty)
                                 ...entry.pendingActions.map(_buildApprovalCard),
                               if (entry.toolsUsed.isNotEmpty)

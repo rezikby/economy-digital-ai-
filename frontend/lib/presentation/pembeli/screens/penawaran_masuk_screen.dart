@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/utils/saved_location_loader.dart';
+import '../../shared/direct_chat_screen.dart';
 import '../../shared/use_current_location_button.dart';
 import '../repositories/pembeli_repository.dart';
 import 'pesanan_saya_screen.dart';
@@ -594,6 +595,28 @@ class _PenawaranMasukScreenState extends State<PenawaranMasukScreen> {
               ],
             ),
           ],
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: _primary,
+                side: const BorderSide(color: Color(0xFFBFDBFE)),
+                backgroundColor: const Color(0xFFEFF6FF),
+              ),
+              onPressed: () => DirectChatHelper.openDirectChat(
+                context,
+                sellerId: offer.sellerId,
+                requestId: offer.requestId,
+                offerId: offer.id,
+                productId: offer.productId,
+                productName: offer.requestProductName ?? 'Produk',
+                productPrice: offer.offeredPrice,
+              ),
+              icon: const Icon(Icons.chat_bubble_outline_rounded, size: 17),
+              label: const Text('Chat Penjual'),
+            ),
+          ),
         ],
       ),
     );

@@ -109,6 +109,7 @@ class SellerOrder {
     required this.buyerId,
     required this.sellerId,
     required this.status,
+    this.rawStatus,
     required this.total,
     required this.items,
     this.buyerName,
@@ -129,6 +130,7 @@ class SellerOrder {
   final String sellerId;
   final String? buyerName;
   final String status;
+  final String? rawStatus;
   final int total;
   final String? shippingAddress;
   final double? shippingLatitude;
@@ -141,6 +143,9 @@ class SellerOrder {
   final DateTime? createdAt;
   final DateTime? updatedAt;
   final List<SellerOrderItem> items;
+
+  bool get isPaid =>
+      (rawStatus ?? '').toUpperCase() == 'PAID' || paymentProofUrl != null;
 
   String? get paymentProofUrl {
     final raw = notes ?? '';
@@ -183,6 +188,7 @@ class SellerOrder {
       sellerId: sellerIdValue,
       buyerName: json['buyer_name'] as String?,
       status: statusValue,
+      rawStatus: json['raw_status'] as String?,
       total: totalValue.toInt(),
       shippingAddress: json['shipping_address'] as String?,
       shippingLatitude: json['shipping_latitude'] is num

@@ -32,8 +32,21 @@ create table if not exists public.direct_messages (
     sender_id uuid not null references public.profiles (id) on delete cascade,
     body text not null check (char_length(btrim(body)) > 0),
     is_read boolean not null default false,
+    is_edited boolean not null default false,
+    edited_at timestamptz,
+    is_deleted boolean not null default false,
+    reply_to_id uuid references public.direct_messages (id) on delete set null,
+    reply_to_body text,
+    reply_to_sender_name text,
     created_at timestamptz not null default now()
 );
+
+alter table public.direct_messages add column if not exists is_edited boolean not null default false;
+alter table public.direct_messages add column if not exists edited_at timestamptz;
+alter table public.direct_messages add column if not exists is_deleted boolean not null default false;
+alter table public.direct_messages add column if not exists reply_to_id uuid references public.direct_messages (id) on delete set null;
+alter table public.direct_messages add column if not exists reply_to_body text;
+alter table public.direct_messages add column if not exists reply_to_sender_name text;
 
 create index if not exists idx_direct_conversations_buyer_time
     on public.direct_conversations (buyer_id, last_message_at desc);
@@ -113,8 +126,30 @@ create policy "Recipients can mark direct messages read"
         )
     );
 
+drop policy if exists "Senders can edit or delete own direct messages" on public.direct_messages;
+create policy "Senders can edit or delete own direct messages"
+    on public.direct_messages for update to authenticated
+    using (
+        sender_id = auth.uid()
+        and exists (
+            select 1
+            from public.direct_conversations c
+            where c.id = conversation_id
+              and (c.buyer_id = auth.uid() or c.seller_id = auth.uid())
+        )
+    )
+    with check (
+        sender_id = auth.uid()
+        and exists (
+            select 1
+            from public.direct_conversations c
+            where c.id = conversation_id
+              and (c.buyer_id = auth.uid() or c.seller_id = auth.uid())
+        )
+    );
+
 grant select, insert, update on public.direct_conversations to authenticated;
-grant select, insert, update on public.direct_messages to authenticated;
+grant select, insert, update, delete on public.direct_messages to authenticated;
 grant all on public.direct_conversations to service_role;
 grant all on public.direct_messages to service_role;
 

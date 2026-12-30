@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/penjual_models.dart';
+import '../../shared/direct_chat_screen.dart';
 import '../repositories/penjual_repository.dart';
 import '../widgets/penjual_state_widgets.dart';
 
@@ -353,22 +354,44 @@ class _PenawaranAktifScreenState extends State<PenawaranAktifScreen>
                       ),
                     ],
                     const SizedBox(height: 12),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: FilledButton.icon(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: penjualPrimaryColor,
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: penjualPrimaryColor,
+                            side: const BorderSide(color: Color(0xFFBFDBFE)),
+                          ),
+                          onPressed: () => DirectChatHelper.openDirectChat(
+                            context,
+                            buyerId: req.buyerId,
+                            buyerName: req.buyerName,
+                            requestId: req.id,
+                            productName: req.productName,
+                            productPrice: req.budget,
+                          ),
+                          icon: const Icon(
+                            Icons.chat_bubble_outline_rounded,
+                            size: 16,
+                          ),
+                          label: const Text('Chat'),
                         ),
-                        onPressed: alreadyOffered || _isMutating
-                            ? null
-                            : () => _openOfferDialog(request: req),
-                        icon: const Icon(Icons.local_offer_outlined, size: 18),
-                        label: Text(
-                          alreadyOffered
-                              ? 'Sudah Diajukan'
-                              : 'Ajukan Penawaran',
+                        const SizedBox(width: 8),
+                        FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: penjualPrimaryColor,
+                          ),
+                          onPressed: alreadyOffered || _isMutating
+                              ? null
+                              : () => _openOfferDialog(request: req),
+                          icon: const Icon(Icons.local_offer_outlined, size: 18),
+                          label: Text(
+                            alreadyOffered
+                                ? 'Sudah Diajukan'
+                                : 'Ajukan Penawaran',
+                          ),
                         ),
-                      ),
+                      ],
                     ),
                   ],
                 ),
@@ -464,11 +487,45 @@ class _PenawaranAktifScreenState extends State<PenawaranAktifScreen>
                       ),
                     ),
                   ],
-                  if (isPending) ...[
-                    const Divider(height: 20),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
+                  const Divider(height: 20),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: penjualPrimaryColor,
+                          side: const BorderSide(color: Color(0xFFBFDBFE)),
+                        ),
+                        onPressed: () {
+                          BuyerRequestItem? matchedReq;
+                          for (final r
+                              in _bundle?.requests ?? const <BuyerRequestItem>[]) {
+                            if (r.id == offer.requestId) {
+                              matchedReq = r;
+                              break;
+                            }
+                          }
+                          DirectChatHelper.openDirectChat(
+                            context,
+                            buyerId: matchedReq?.buyerId,
+                            buyerName: matchedReq?.buyerName,
+                            requestId: offer.requestId,
+                            offerId: offer.id,
+                            productId: offer.productId,
+                            productName: offer.productName ??
+                                offer.requestProductName ??
+                                'Produk',
+                            productPrice: offer.offeredPrice,
+                          );
+                        },
+                        icon: const Icon(
+                          Icons.chat_bubble_outline_rounded,
+                          size: 16,
+                        ),
+                        label: const Text('Chat Pembeli'),
+                      ),
+                      if (isPending) ...[
+                        const Spacer(),
                         TextButton(
                           onPressed: _isMutating
                               ? null
@@ -478,7 +535,7 @@ class _PenawaranAktifScreenState extends State<PenawaranAktifScreen>
                                 ),
                           child: const Text('Ubah Harga'),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 4),
                         TextButton(
                           style: TextButton.styleFrom(
                             foregroundColor: const Color(0xFFB91C1C),
@@ -489,8 +546,8 @@ class _PenawaranAktifScreenState extends State<PenawaranAktifScreen>
                           child: const Text('Tarik'),
                         ),
                       ],
-                    ),
-                  ],
+                    ],
+                  ),
                 ],
               ),
             ),

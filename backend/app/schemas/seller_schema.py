@@ -36,6 +36,7 @@ class SellerOrderResponse(BaseModel):
     seller_id: UUID
     buyer_name: str | None = None
     status: str
+    raw_status: str | None = None
     total: int
     shipping_address: str | None = None
     shipping_latitude: float | None = None
